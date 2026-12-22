@@ -1,7 +1,7 @@
 import { Eye, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CALENDAR, SCOUTING } from '../../engine/config';
-import { teamCountryOf, worksIn } from '../../engine/agent/agent';
+import { isClient, teamCountryOf, worksIn } from '../../engine/agent/agent';
 import { isWithinReach } from '../../engine/agent/recruit';
 import { attendTournament, knowledgeOf, matchesToWatch, matchObstacle, nextTournament, tournamentObstacle, travelCostTo, watchMatch } from '../../engine/agent/scouting';
 import { absoluteWeek } from '../../engine/agent/time';
@@ -185,7 +185,7 @@ export function ScoutingPage() {
               { key: 'team', label: 'Squadra', render: (p) => (p.teamId === null ? <span className="badge">Senza squadra</span> : <TeamLink team={game.teams[p.teamId]} size={18} />) },
               { key: 'n', label: 'Osservato', title: 'Quanto lo conosci', numeric: true, sort: (p) => knowledgeOf(game, p.id), render: (p) => `${Math.max(1, Math.round(knowledgeOf(game, p.id)))}×` },
               { key: 'w', label: 'Ultima volta', sort: (p) => -ago(p), render: (p) => <span className="nowrap small">{ago(p) === 0 ? 'questa settimana' : `${ago(p)} sett. fa`}</span> },
-              { key: 'act', label: '', render: (p) => (p.agentId == null ? <ApproachButton player={p} small /> : <span className="muted small">ha un procuratore</span>) },
+              { key: 'act', label: '', render: (p) => (isClient(p) ? <span className="muted small">tuo assistito</span> : <ApproachButton player={p} small />) },
             ]}
           />
         )}

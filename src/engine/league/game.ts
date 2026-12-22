@@ -1,5 +1,6 @@
 import { agentName, createAgent, DEFAULT_AGENT, type NewAgentOptions } from '../agent/agent';
 import { setSeasonGoals } from '../agent/goals';
+import { createRivals } from '../agent/rivals';
 import { assignOtherAgents } from '../agent/recruit';
 import { CALENDAR } from '../config';
 import { makeSponsor, startSeasonFinances } from '../finance/finance';
@@ -14,7 +15,7 @@ import type { GameState, Player, Team } from '../types';
 import { teamPlayers } from './roster';
 import { buildFixtures, roundRobin } from './schedule';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface NewGameOptions {
   /** Only these leagues (default: all). Used by tests and quick games. */
@@ -133,6 +134,7 @@ export function createGame(opts: NewGameOptions): GameState {
   for (const t of state.teams) t.finances.sponsor = makeSponsor(state, t, frng);
   setSeasonGoals(state);
   assignOtherAgents(state, Rng.fromSeed(`${opts.seed}:procuratori`));
+  createRivals(state);
   if (opts.start === 'season') {
     state.meta.phase = 'regular';
     state.meta.week = CALENDAR.summerWeeks + 1;

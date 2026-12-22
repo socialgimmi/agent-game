@@ -91,6 +91,15 @@ npm run build    # type-check + build di produzione
     alla volta. Dopo 10 settimane di fila in rosso l'agenzia fallisce e la carriera finisce.
 11. **Obiettivi**: tre per stagione e dieci traguardi di carriera, che danno reputazione.
 
+12. **Sponsor e immagine**: ogni assistito maggiorenne ha popolarità (squadra, livello,
+    prestazioni, social, marketing) e condotta. Presentalo alle aziende, tratta la cifra e
+    scegli la tua quota. Interviste e social lo fanno conoscere, ma possono creare una crisi;
+    con una condotta pessima gli sponsor se ne vanno.
+13. **Rivali**: undici procuratori con nome, stile e clienti veri. Cercano chi si fida poco di te; puoi incontrare il giocatore, abbassare la commissione, denunciare o proporre una
+    tregua. Puoi anche prendere i loro clienti.
+14. **Federazione**: contattare chi ha un mandato in corso o non dichiarare un doppio mandato
+    dà punti di penalità se vieni scoperto: ammonizione, multa, sospensione, licenza ridotta.
+
 **Salvataggi**: automatico dopo ogni azione; "Salva copia" crea un altro slot, "Esporta"
 scarica un JSON che si reimporta dal menu principale. La stessa partita si può tenere
 aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChannel).
@@ -104,13 +113,12 @@ aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChan
       eventi
 - [x] **Fase 3**: osservazione di partite e tornei, crescita delle abilità, ufficio e staff,
       reputazione per paese con effetti, licenza, obiettivi, tasse, prestiti, fallimento
-- [ ] **Fase 4**: sponsor, social e stampa, procuratori rivali, conflitti di interesse,
+- [x] **Fase 4**: sponsor, social e stampa, procuratori rivali, conflitti di interesse,
       sanzioni
 - [ ] **Fase 5**: tutorial, bilanciamento su molte carriere, rifinitura
 
-Per ora, quindi: il marketing serve solo a crescere (gli sponsor non ci sono ancora), gli altri
-procuratori sono anonimi e non rubano assistiti, la federazione controlla licenze e minorenni ma
-non dà sanzioni.
+Per ora, quindi: manca un tutorial guidato per le prime settimane e il bilanciamento è stato
+verificato solo su poche carriere.
 
 ## Struttura
 
@@ -125,6 +133,10 @@ src/
       scouting.ts      partite, visite, tornei, osservatori
       agency.ts        corsi, licenza, sede, collaboratori, tasse, prestiti, fallimento
       goals.ts         obiettivi della stagione e traguardi
+      media.ts         popolarità, condotta, social, interviste, crisi
+      sponsors.ts      sponsor degli assistiti
+      rivals.ts        procuratori rivali, clienti contesi, tregue
+      federation.ts    punti di penalità, sanzioni, conflitti di interesse
       offers.ts        club interessati, offerte, richieste, parere del giocatore, firma
       estimate.ts      stime di livello, potenziale e attributi
       week.ts          avanzamento a settimane e vita settimanale dell'agenzia
@@ -158,6 +170,7 @@ molti MB a ogni settimana).
 I parametri stanno tutti in `src/engine/config.ts`: `AGENT` per il procuratore (livelli, spese,
 commissioni, probabilità, offerte, reputazione), `TALKS`, `DIRECTORS` e `PEOPLE` per trattative
 e persone, `SKILLS`, `SCOUTING`, `OFFICES`, `STAFF`, `LICENCES`, `MONEY` e `GOALS` per l'agenzia,
+`MEDIA`, `SPONSORS`, `RIVALS` e `FEDERATION` per immagine, sponsor, rivali e regole,
 `LEAGUE_NUMBERS` per forza ed economia dei campionati, gli altri blocchi per il mondo. Formato e
 regole di promozione dei campionati sono in `src/engine/leagues/leagues.ts`.
 

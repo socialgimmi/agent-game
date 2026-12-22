@@ -1,6 +1,6 @@
 /** Clients as people: character, morale, promises, and the situations that need a decision. MUTATES the state. */
 
-import { AGENT, DIRECTORS, PEOPLE, SKILLS, STAFF } from '../config';
+import { AGENT, DIRECTORS, MEDIA, PEOPLE, SKILLS, STAFF } from '../config';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
 import { ageOf } from '../ratings';
 import { Rng } from '../rng';
@@ -9,6 +9,8 @@ import { book, changeTrust, gainReputation, mandateOf, practise, sendMessage, sk
 import { relationOf, remember } from './directors';
 import { fairSalary, justMoved, squadRoleAt } from './offers';
 import { tripCost, type Outcome } from './recruit';
+import { changeConduct, crisisEventInfo, crisisIgnored, resolveCrisis } from './media';
+import { resolveRival, rivalEventInfo } from './rivals';
 import { absoluteWeek } from './time';
 
 const fullName = (p: Player) => `${p.firstName} ${p.lastName}`;
@@ -226,6 +228,10 @@ export function eventInfo(state: GameState, e: AgentEvent): EventInfo {
           ignore,
         ],
       };
+    case 'crisi':
+      return crisisEventInfo(e, p);
+    case 'rivale':
+      return rivalEventInfo(state, e, p);
   }
 }
 
@@ -256,7 +262,9 @@ export function resolveEvent(state: GameState, eventId: number, optionId: string
   spendDays(state, option.days ?? 0);
   if (optionId !== 'ignora') practise(state, 'charisma', SKILLS.practice.event);
   if (e.kind === 'scandalo' && optionId === 'difendi') practise(state, 'marketing', SKILLS.practice.event);
-  if (option.cost) book(state, 'support', -option.cost, `${option.label}: ${name}`, p.id);
+  if (option.cost) book(state, optionId === 'denuncia' ? 'legal' : 'support', -option.cost, `${option.label}: ${name}`, p.id);
+  if (e.kind === 'rivale') return resolveRival(state, e, p, m, optionId);
+  if (e.kind === 'crisi') return resolveCrisis(state, e, p, m, optionId);
   const rng = Rng.fromSeed(`${state.meta.seed}:evento:${e.id}:${optionId}`);
   const skill = (k: 'charisma' | 'negotiation' | 'legal' | 'network') => skillOf(a, k) - AGENT.baseSkill;
   const who = personalityOf(state, p);
@@ -329,9 +337,11 @@ function ignored(state: GameState, e: AgentEvent, p: Player, m: Mandate): void {
   changeMorale(m, I.morale);
 }
 
-function openEvent(state: GameState, m: Mandate, kind: AgentEventKind): void {
+/** A situation arises: the agent finds it in his mail. */
+export function openEvent(state: GameState, m: Mandate, kind: AgentEventKind, extra: Pick<AgentEvent, 'rivalId'> = {}): void {
   const now = absoluteWeek(state);
-  const e: AgentEvent = { id: state.agent.nextId++, kind, playerId: m.playerId, week: now, expiresWeek: now + PEOPLE.events.decideWeeks };
+  const e: AgentEvent = { id: state.agent.nextId++, kind, playerId: m.playerId, week: now, expiresWeek: now + PEOPLE.events.decideWeeks, ...extra };
+  if (kind === 'scandalo') changeConduct(m, MEDIA.scandalConduct);
   state.agent.events.push(e);
   m.lastEvent = now;
   const { title, text } = eventInfo(state, e);
@@ -365,6 +375,14 @@ export function peopleWeek(state: GameState, rng: Rng): void {
     const p = state.players[e.playerId];
     const m = mandateOf(state, e.playerId);
     if (!p || !m || e.expiresWeek > now) continue;
+    if (e.kind === 'rivale') {
+      resolveRival(state, e, p, m, 'ignora');
+      continue;
+    }
+    if (e.kind === 'crisi') {
+      crisisIgnored(state, e, p, m);
+      continue;
+    }
     ignored(state, e, p, m);
     sendMessage(state, { kind: 'client', title: `${fullName(p)} aspettava una risposta`, text: 'Non ti sei fatto sentire: ci è rimasto male.', playerId: p.id });
   }

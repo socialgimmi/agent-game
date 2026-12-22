@@ -251,6 +251,7 @@ describe('people', () => {
   it('a promise helps to get the mandate, and is judged when due', () => {
     const g = world('promesse', 'season');
     const p = adult(g);
+    p.agentId = null;
     const terms = { commission: AGENT.commissionDefault, years: 1 };
     expect(approachChance(g, p, { ...terms, promise: 'squadra' }).chance).toBeGreaterThan(approachChance(g, p, terms).chance);
     const m = takeClient(g, p);

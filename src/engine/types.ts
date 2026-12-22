@@ -196,7 +196,7 @@ export interface Player {
   loan?: Loan | null;
   /** Promoted from the academy: his first professional contract is still to be agreed with the agent. */
   firstPro?: boolean;
-  /** Agent representing the player: USER_AGENT, OTHER_AGENT, or null/absent if he has none. */
+  /** Agent representing the player: USER_AGENT, OTHER_AGENT, the id of a rival, or null/absent if he has none. */
   agentId?: number | null;
   /** Totals of the seasons too old to be kept line by line in `stats`. */
   older?: OlderStats;
@@ -779,7 +779,7 @@ export interface IntlState {
 // The agent (the user)
 // ---------------------------------------------------------------------------
 
-/** `Player.agentId` of the user's clients and of players represented by somebody else. */
+/** `Player.agentId` of the user's clients and of players represented by small agents without a name; rivals have ids from 1. */
 export const USER_AGENT = 0;
 export const OTHER_AGENT = -1;
 
@@ -810,6 +810,14 @@ export interface Mandate {
   /** Absolute weeks of the last event and of the last rumour spread by the agent. */
   lastEvent?: number;
   rumorWeek?: number;
+  /** 0-100: how popular he is with the public, and how good his behaviour looks. */
+  fame: number;
+  conduct: number;
+  /** How he uses the social networks. */
+  social: SocialStyle;
+  /** Absolute weeks of the last interview and of the last search for sponsors. */
+  interviewWeek?: number;
+  sponsorWeek?: number;
   /** The agent has been warned that trust is low. */
   warned?: boolean;
 }
@@ -916,7 +924,70 @@ export interface ClientPromise {
   starts: number;
 }
 
-export type AgentEventKind = 'panchina' | 'infortunio' | 'vuoleAndare' | 'famiglia' | 'personale' | 'scandalo';
+export type AgentEventKind = 'panchina' | 'infortunio' | 'vuoleAndare' | 'famiglia' | 'personale' | 'scandalo' | 'crisi' | 'rivale';
+
+export type SocialStyle = 'riservato' | 'normale' | 'provocatorio';
+export type InterviewTone = 'elogio' | 'ambizione' | 'difesa';
+
+// --- Sponsors ----------------------------------------------------------------
+
+export type SponsorKind = 'tecnico' | 'commerciale';
+
+export interface SponsorOffer {
+  id: number;
+  playerId: number;
+  brand: string;
+  kind: SponsorKind;
+  /** Paid to the player every season. */
+  yearly: number;
+  years: number;
+  /** Absolute week in which it expires. */
+  expiresWeek: number;
+  /** The agent has already asked for more. */
+  asked?: boolean;
+}
+
+export interface ClientSponsor {
+  id: number;
+  playerId: number;
+  brand: string;
+  kind: SponsorKind;
+  yearly: number;
+  /** Agent's share. */
+  share: number;
+  expiresSeason: number;
+}
+
+// --- Rivals and federation -----------------------------------------------------
+
+export type RivalStyle = 'squalo' | 'paterno' | 'affarista' | 'mediatico' | 'talenti';
+
+export interface Rival {
+  /** Also the `agentId` of his clients. */
+  id: number;
+  name: string;
+  /** Country where he works (null = everywhere). */
+  country: string | null;
+  style: RivalStyle;
+  reputation: number;
+  /** -100 to 100: what he thinks of the user. */
+  relation: number;
+  /** Clients taken from the user, and lost to him. */
+  taken: number;
+  lost: number;
+  /** Truce: neither approaches the other's clients until this absolute week. */
+  pactUntil?: number;
+  /** Absolute week from which a truce can be proposed again. */
+  pactFrom?: number;
+}
+
+export interface Discipline {
+  points: number;
+  /** Absolute week in which the suspension ends (0 = none). */
+  suspendedUntil: number;
+  appealed?: boolean;
+  log: { season: number; week: number; text: string; points: number }[];
+}
 
 /** Something about a client that waits for the agent's decision. */
 export interface AgentEvent {
@@ -925,6 +996,8 @@ export interface AgentEvent {
   playerId: number;
   week: number;
   expiresWeek: number;
+  /** Rival who wants the client. */
+  rivalId?: number;
 }
 
 export type DirectorStyle = 'cordiale' | 'duro' | 'calcolatore' | 'impulsivo';
@@ -938,7 +1011,7 @@ export interface ClubRelation {
   notes: { season: number; week: number; text: string }[];
 }
 
-export type FinanceCategory = 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support' | 'scouting' | 'training' | 'office' | 'staff' | 'licence' | 'tax' | 'loan';
+export type FinanceCategory = 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support' | 'scouting' | 'training' | 'office' | 'staff' | 'licence' | 'tax' | 'loan' | 'sponsor' | 'legal' | 'indemnity';
 
 export interface FinanceEntry {
   season: number;
@@ -981,10 +1054,12 @@ export interface StaffMember {
   country?: string;
 }
 
-export type SeasonGoalKind = 'contratti' | 'assistiti' | 'incassi' | 'osservati' | 'reputazione';
+export type SeasonGoalKind = 'contratti' | 'assistiti' | 'incassi' | 'osservati' | 'reputazione' | 'sponsor';
 export type MilestoneId =
   | 'primoContratto'
   | 'cinqueAssistiti'
+  | 'primoSponsor'
+  | 'battiRivale'
   | 'licenzaNazionale'
   | 'primoUfficio'
   | 'conto100k'
@@ -1062,6 +1137,14 @@ export interface AgentState {
   redWeeks: number;
   /** Set when the agency has gone bankrupt: the career is over. */
   over?: { season: number; week: number };
+  sponsorOffers: SponsorOffer[];
+  sponsors: ClientSponsor[];
+  /** Sponsorships signed in the career. */
+  sponsored: number;
+  /** Clients for whom sponsors are being looked for: answers arrive with the next week. */
+  sponsorSearches: number[];
+  rivals: Rival[];
+  discipline: Discipline;
   /** Contracts signed in the career. */
   signed: number;
   messages: AgentMessage[];

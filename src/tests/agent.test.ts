@@ -8,6 +8,7 @@ import { approachChance, approachObstacle, approachPlayer, assignOtherAgents, dr
 import { agentNewSeason, agentWeek } from '../engine/agent/week';
 import { squadOf, youthOf } from '../engine/league/game';
 import { ageOf, playerOvr } from '../engine/ratings';
+import { hasOtherAgent } from '../engine/agent/rivals';
 import { Rng } from '../engine/rng';
 import { AGENT_BACKGROUNDS, AGENT_SKILLS, OTHER_AGENT, USER_AGENT, type ContractOffer, type GameState, type Player } from '../engine/types';
 import { takeClient, testGame } from './helpers';
@@ -147,12 +148,15 @@ describe('finding clients', () => {
     expect(approachChance(g, kid, TERMS).factors.map((f) => f.label)).toContain('Consenso della famiglia');
   });
 
-  it('refuses players out of reach, already represented, or when time, money or places run out', () => {
+  it('refuses players out of reach, or when time, money or places run out', () => {
     const g = minorWorld('ostacoli');
     const p = candidate(g);
     expect(approachObstacle(g, p)).toBeNull();
+    // Somebody else's client can be met, but he is harder to convince.
+    const chance = approachChance(g, p, TERMS).chance;
     p.agentId = OTHER_AGENT;
-    expect(approachObstacle(g, p)).toMatch(/già un procuratore/);
+    expect(approachObstacle(g, p)).toBeNull();
+    expect(approachChance(g, p, TERMS).chance).toBeLessThan(chance);
     p.agentId = null;
     g.agent.cash = 0;
     expect(approachObstacle(g, p)).toMatch(/soldi/);
@@ -183,7 +187,7 @@ describe('finding clients', () => {
     const g = testGame('altri', ['it1', 'it5']);
     const share = (id: string) => {
       const ps = g.teams.filter((t) => t.leagueId === id).flatMap((t) => squadOf(g, t.id));
-      return ps.filter((p) => p.agentId === OTHER_AGENT).length / ps.length;
+      return ps.filter((p) => hasOtherAgent(p)).length / ps.length;
     };
     expect(share('it1')).toBeGreaterThan(0.7);
     expect(share('it5')).toBeLessThan(0.3);

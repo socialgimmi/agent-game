@@ -1,4 +1,5 @@
 import { AGENT } from '../engine/config';
+import { freshImage } from '../engine/agent/media';
 import { freshBond } from '../engine/agent/people';
 import { createGame, squadOf } from '../engine/league/game';
 import { USER_AGENT, type GameState, type Mandate, type Player } from '../engine/types';
@@ -10,7 +11,7 @@ export function testGame(seed: string, leagues?: string[], start: 'summer' | 'se
 
 /** Makes a player a client without going through the meeting. */
 export function takeClient(g: GameState, p: Player, extra: Partial<Mandate> = {}): Mandate {
-  const m: Mandate = { playerId: p.id, startSeason: g.meta.season, expiresSeason: g.meta.season + 1, commission: AGENT.commissionDefault, trust: AGENT.trust.start, teamId: p.teamId, ...freshBond(g), ...extra };
+  const m: Mandate = { playerId: p.id, startSeason: g.meta.season, expiresSeason: g.meta.season + 1, commission: AGENT.commissionDefault, trust: AGENT.trust.start, teamId: p.teamId, ...freshBond(g), ...freshImage(g, p), ...extra };
   g.agent.mandates.push(m);
   p.agentId = USER_AGENT;
   return m;

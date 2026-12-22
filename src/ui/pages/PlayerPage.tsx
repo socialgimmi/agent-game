@@ -5,6 +5,7 @@ import { sumStats } from '../../engine/league/stats';
 import { ageOf, playerOvr } from '../../engine/ratings';
 import { isClient, mandateOf } from '../../engine/agent/agent';
 import { estimateAttribute } from '../../engine/agent/estimate';
+import { rivalById } from '../../engine/agent/rivals';
 import { knowledgeOf, visitObstacle, visitPlayer } from '../../engine/agent/scouting';
 import { toggleShortlist, tripCost } from '../../engine/agent/recruit';
 import { ATTRIBUTE_GROUPS, OTHER_AGENT, POSITIONS, type PlayerSeasonStats } from '../../engine/types';
@@ -14,6 +15,7 @@ import { useGame, useGameStore } from '../../store/gameStore';
 import { FitnessBar, LevelCell, Ovr, PosBadge, PotentialCell, StatusBadges } from '../components/Badges';
 import { ApproachButton, ClientActions, MandateCard } from '../components/AgentActions';
 import { act } from '../components/act';
+import { ImageCard } from '../components/Image';
 import { EventCard, PersonalityCard } from '../components/People';
 import { LineChart } from '../components/Charts';
 import { Face } from '../components/Face';
@@ -35,6 +37,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
   const ovr = playerOvr(p);
   const team = p.teamId !== null ? game.teams[p.teamId] : null;
   const mine = isClient(p);
+  const rival = rivalById(game, p.agentId);
   const seen = knowledgeOf(game, p.id);
   const visit = visitObstacle(game, p);
   // Goalkeepers: their own skills first; outfield players: no goalkeeping.
@@ -185,7 +188,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
               </>
             )}
             <dt>Procuratore</dt>
-            <dd>{mine ? 'Tu' : p.agentId === OTHER_AGENT ? 'Un altro procuratore' : 'Nessuno'}</dd>
+            <dd>{mine ? 'Tu' : rival ? <a href={href('/rivali')}>{rival.name}</a> : p.agentId === OTHER_AGENT ? 'Un altro procuratore' : 'Nessuno'}</dd>
             <dt>Condizione</dt>
             <dd>
               <FitnessBar value={p.fitness} /> {Math.round(p.fitness)}%
@@ -203,6 +206,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
           </dl>
         </Card>
         {mandate && <PersonalityCard player={p} />}
+        {mandate && <ImageCard player={p} mandate={mandate} />}
         </div>
         <div className="stack">
           {mandate && <MandateCard mandate={mandate} />}

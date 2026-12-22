@@ -41,3 +41,7 @@ export * from './agent/talks';
 export * from './agent/scouting';
 export * from './agent/agency';
 export * from './agent/goals';
+export * from './agent/federation';
+export * from './agent/media';
+export * from './agent/rivals';
+export * from './agent/sponsors';

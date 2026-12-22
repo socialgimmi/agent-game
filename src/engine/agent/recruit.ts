@@ -6,6 +6,9 @@ import { Rng } from '../rng';
 import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player, type PromiseKind } from '../types';
 import { book, clientCapacity, isLocalClub, levelIn, mandateOf, practise, reputationIn, sendMessage, skillOf, spendDays, teamCountryOf, worksIn } from './agent';
 import { freshBond, newPromise, promiseObstacle } from './people';
+import { suspensionObstacle } from './federation';
+import { freshImage } from './media';
+import { afterRivalApproach, hasOtherAgent, indemnityFor, otherMandateEnding, rivalFactors } from './rivals';
 import { knowledgeOf } from './scouting';
 import { absoluteWeek } from './time';
 
@@ -38,7 +41,8 @@ export function approachObstacle(state: GameState, p: Player): string | null {
   const a = state.agent;
   if (p.retired) return 'Si è ritirato.';
   if (p.agentId === USER_AGENT) return 'È già un tuo assistito.';
-  if (p.agentId === OTHER_AGENT) return 'Ha già un procuratore.';
+  const suspended = suspensionObstacle(state);
+  if (suspended) return suspended;
   if (ageOf(p, state.meta.season) < AGENT.minAge) return `Troppo giovane: si può firmare un mandato dai ${AGENT.minAge} anni.`;
   if (!worksIn(a, playerCountry(state, p))) return 'Gioca in un paese in cui non puoi ancora lavorare.';
   if (playerOvr(p) > levelIn(a, playerCountry(state, p)).maxOvr) return 'È fuori dalla tua portata: ti serve più reputazione.';
@@ -48,7 +52,8 @@ export function approachObstacle(state: GameState, p: Player): string | null {
   if (until !== undefined && until > absoluteWeek(state)) return `Ti ha detto di no: puoi riprovare tra ${until - absoluteWeek(state)} settimane.`;
   if (a.mandates.length >= clientCapacity(a)) return 'Hai già il massimo di assistiti che riesci a seguire.';
   if (a.time < AGENT.days.approach) return 'Non hai più tempo questa settimana.';
-  if (a.cash < tripCost(state, p)) return 'Non hai abbastanza soldi per il viaggio.';
+  const indemnity = hasOtherAgent(p) && !otherMandateEnding(state, p) ? indemnityFor(p) : 0;
+  if (a.cash < tripCost(state, p) + indemnity) return indemnity > 0 ? 'Non hai abbastanza soldi per il viaggio e l’indennizzo al suo procuratore.' : 'Non hai abbastanza soldi per il viaggio.';
   return null;
 }
 
@@ -91,6 +96,7 @@ export function approachChance(state: GameState, p: Player, terms: MandateTerms)
   if (a.office > 0) factors.push({ label: 'La tua sede', effect: OFFICES[a.office].approach });
   if (knowledgeOf(state, p.id) >= 1) factors.push({ label: 'Lo hai già seguito dal vivo', effect: SCOUTING.approachBonus });
   if (t.promise) factors.push({ label: 'La tua promessa', effect: PEOPLE.promises.approachBonus });
+  factors.push(...rivalFactors(state, p));
   if (p.teamId === null) factors.push({ label: 'È senza squadra', effect: C.free });
   else if (isLocalClub(a, state.teams[p.teamId])) factors.push({ label: 'Gioca nella tua zona', effect: C.sameZone });
   const sum = factors.reduce((s, f) => s + f.effect, C.base);
@@ -112,9 +118,11 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
   practise(state, 'charisma', SKILLS.practice.meeting);
   if (isMinor(state, p)) practise(state, 'legal', SKILLS.practice.minor);
   const rng = Rng.fromSeed(`${state.meta.seed}:incontro:${absoluteWeek(state)}:${p.id}`);
+  const previous = hasOtherAgent(p) ? p.agentId! : null;
   if (!rng.chance(chance)) {
+    const note = previous === null ? '' : afterRivalApproach(state, p, previous, false);
     state.agent.refusals[p.id] = absoluteWeek(state) + AGENT.approach.cooldownWeeks;
-    return { ok: false, reason: isMinor(state, p) ? `La famiglia di ${fullName(p)} non è convinta.` : `${fullName(p)} non accetta la tua proposta.` };
+    return { ok: false, reason: isMinor(state, p) ? `La famiglia di ${fullName(p)} non è convinta.${note}` : `${fullName(p)} non accetta la tua proposta.${note}` };
   }
   const mandate: Mandate = {
     playerId: p.id,
@@ -124,6 +132,7 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
     trust: AGENT.trust.start,
     teamId: p.teamId,
     ...freshBond(state),
+    ...freshImage(state, p),
   };
   if (t.promise) mandate.promises.push(newPromise(state, p, t.promise));
   state.agent.mandates.push(mandate);
@@ -134,7 +143,8 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
     text: `Mandato fino a giugno ${mandate.expiresSeason + 1}${t.commission > 0 ? `, commissione del ${formatShare(t.commission)}` : ', senza commissioni finché è minorenne'}.`,
     playerId: p.id,
   });
-  return { ok: true, message: `${fullName(p)} firma il mandato con te.` };
+  const note = previous === null ? '' : afterRivalApproach(state, p, previous, true);
+  return { ok: true, message: `${fullName(p)} firma il mandato con te.${note}` };
 }
 
 export function formatShare(x: number): string {
@@ -178,6 +188,9 @@ export function endMandate(state: GameState, playerId: number): void {
   a.loanSearches = a.loanSearches.filter((id) => id !== playerId);
   a.buzz = a.buzz.filter((id) => id !== playerId);
   a.events = a.events.filter((e) => e.playerId !== playerId);
+  a.sponsorSearches = a.sponsorSearches.filter((id) => id !== playerId);
+  a.sponsorOffers = a.sponsorOffers.filter((o) => o.playerId !== playerId);
+  a.sponsors = a.sponsors.filter((s) => s.playerId !== playerId);
   for (const o of a.offers) if (o.playerId === playerId && o.status === 'pending') o.status = 'withdrawn';
   const p = state.players[playerId];
   if (p && p.agentId === USER_AGENT) p.agentId = null;
@@ -203,7 +216,7 @@ export function assignOtherAgents(state: GameState, rng: Rng, turnover = 1): voi
     if (age < AGENT.minAge) continue;
     const ovr = playerOvr(p);
     const share = (AGENT.represented.find((x) => ovr <= x.maxOvr)?.p ?? 1) * (age < AGENT.adultAge ? AGENT.representedMinorFactor : 1);
-    if (p.agentId === OTHER_AGENT) {
+    if (hasOtherAgent(p)) {
       if (rng.chance((1 - share) * turnover)) p.agentId = null;
     } else if (rng.chance(share * turnover)) p.agentId = OTHER_AGENT;
   }

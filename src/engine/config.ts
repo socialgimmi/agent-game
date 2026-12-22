@@ -7,7 +7,7 @@
  * `npm test`: the statistical test checks that results stay realistic.
  */
 
-import type { AgentBackground, AgentSkillKey, MilestoneId, SeasonGoalKind, StaffRole, AttributeKey, CoachStyle, FormationId, Position, Role } from './types';
+import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, FormationId, InterviewTone, MilestoneId, Position, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, StaffRole } from './types';
 
 // ---------------------------------------------------------------------------
 // League and world generation
@@ -1307,7 +1307,7 @@ export const SKILLS = {
   /** Practice needed for the next point: fixed part and part per point already owned. */
   need: { base: 6, perPoint: 0.3 },
   /** Practice from each activity. */
-  practice: { request: 1, sign: 1, meeting: 1, event: 1, search: 1, rumour: 1, minor: 2, watch: 1, match: 1, tournament: 2, exam: 3 },
+  practice: { request: 1, sign: 1, meeting: 1, event: 1, sponsor: 1.5, media: 1, search: 1, rumour: 1, minor: 2, watch: 1, match: 1, tournament: 2, exam: 3 },
   /** Courses: points gained, days, cost (grows with the skill), weeks between two courses. */
   course: { points: 2, days: 2, cost: 350, growth: 0.035, cooldownWeeks: 6 },
 };
@@ -1409,6 +1409,7 @@ export const GOALS = {
     assistiti: [4, 7, 10, 14, 18],
     incassi: [6_000, 35_000, 200_000, 1_200_000, 6_000_000],
     osservati: [90, 180, 300, 500, 800],
+    sponsor: [3, 6, 9, 12, 15],
     reputazione: [6, 6, 6, 5, 3],
   } as Record<SeasonGoalKind, number[]>,
   /** Reputation for each goal reached. */
@@ -1416,6 +1417,8 @@ export const GOALS = {
   milestones: [
     { id: 'primoContratto', reward: 0.3 },
     { id: 'cinqueAssistiti', reward: 0.5 },
+    { id: 'primoSponsor', reward: 0.3 },
+    { id: 'battiRivale', reward: 0.5 },
     { id: 'licenzaNazionale', reward: 0.5 },
     { id: 'primoUfficio', reward: 0.5 },
     { id: 'conto100k', reward: 1 },
@@ -1425,4 +1428,120 @@ export const GOALS = {
     { id: 'conto1m', reward: 2 },
     { id: 'superAgente', reward: 0 },
   ] as { id: MilestoneId; reward: number }[],
+};
+
+/** Other agents with a name, a style and real clients. */
+export const RIVALS = {
+  /** How many work in the agent's country, elsewhere, and everywhere; with their range of reputation. */
+  local: { count: 4, reputation: [12, 60] as [number, number] },
+  foreign: { reputation: [45, 72] as [number, number], countries: ['it', 'en', 'fr', 'de', 'es'] },
+  world: { count: 3, reputation: [78, 94] as [number, number] },
+  /** Level of their clients: from + reputation × factor, ± range; and how many they have. */
+  clientOvr: { from: 38, perReputation: 0.45, range: 9 },
+  clients: { base: 8, perReputation: 0.4 },
+  /** Weekly chance of trying to take a client, loyalty of their own (less chance for the user), commission they ask, preferred age. */
+  styles: {
+    squalo: { steal: 0.045, loyalty: 0, commission: 0.07, maxAge: 99 },
+    paterno: { steal: 0.008, loyalty: 0.18, commission: 0.06, maxAge: 99 },
+    affarista: { steal: 0.022, loyalty: 0.05, commission: 0.035, maxAge: 99 },
+    mediatico: { steal: 0.022, loyalty: 0.05, commission: 0.08, maxAge: 99 },
+    talenti: { steal: 0.022, loyalty: 0.08, commission: 0.05, maxAge: 21 },
+  } as Record<RivalStyle, { steal: number; loyalty: number; commission: number; maxAge: number }>,
+  /** They leave a very small agency alone, and clients who trust the agent this much. */
+  minClients: 3,
+  safeTrust: 88,
+  /** Weight of a client in his last season of mandate. */
+  lastSeasonWeight: 2.5,
+  /** Chance that he leaves: base, per point of trust above 50, per point of reputation of the rival above the agent's; meeting him helps. */
+  leave: { base: 0.5, perTrust: -0.011, perReputation: 0.003, meeting: -0.3, perCharisma: -0.004, min: 0.03, max: 0.9 },
+  stayedTrust: 5,
+  /** Complaint to the federation when the rival comes before the last season: cost, chance, damage to the rival. */
+  complaint: { cost: 350, base: 0.35, perLegal: 0.006, reputation: -3 },
+  /** Paid when a running mandate is broken: share of the yearly salary, minimum. */
+  indemnity: { share: 0.04, min: 200 },
+  /** Taking a player from another agent. */
+  approach: { base: -0.24, perReputation: 0.003, unhappy: 0.14, underpaidBelow: 0.8 },
+  relation: { stolen: -22, tried: -6, complaint: -15, pact: 18, brokenPact: -45, yearlyFade: 0.7 },
+  /** Truce for a year: base chance, per point of relation and charisma, how many at a time. */
+  pact: { base: 0.35, perRelation: 0.008, perCharisma: 0.005, max: 2, cooldownWeeks: 12 },
+  /** Weekly chance that a local rival signs a free player the agent is following. */
+  signFollowed: 0.02,
+  yearlyDrift: 3,
+};
+
+/** Rules of the federation: penalty points and sanctions. */
+export const FEDERATION = {
+  /** Contacting somebody else's client before the last season of his mandate. */
+  contact: { points: 3, found: 0.4, perLegal: -0.002 },
+  /** Double mandate: a fee from the club above this share of the salary, on top of the player's commission, without declaring it. */
+  conflict: { limit: 0.08, points: 4, found: 0.5, perLegal: -0.002, declaredTrust: -5 },
+  /** Placing a client where another one plays in the same role. */
+  sameRole: { trust: -6, morale: -6 },
+  fine: { from: 4, base: 600, perPoint: 0.01 },
+  suspension: { from: 8, weeks: 8, perPoint: 1 },
+  /** Points that take the licence down a step. */
+  downgrade: 13,
+  reputation: { warning: -0.3, fine: -1, suspension: -3 },
+  /** Points forgiven every summer. */
+  yearly: 4,
+  /** Appeal against a suspension. */
+  appeal: { cost: 900, base: 0.25, perLegal: 0.007 },
+};
+
+/** Fame and conduct of the clients, press and social networks. */
+export const MEDIA = {
+  /** Fame a player tends to: club's reputation, his level, performances of the season (± max). */
+  fame: { perClub: 0.5, fromOvr: 45, perOvr: 1.1, contribution: 18, perRating: 8, rating: 6.6, maxForm: 14, drift: 0.05, perMarketing: 0.12, minApps: 5 },
+  conductStart: 70,
+  /** Social networks: change of the fame he tends to, weekly conduct, chance of a crisis. */
+  social: {
+    riservato: { fame: -8, conduct: 0.25, crisis: 0.0005 },
+    normale: { fame: 0, conduct: 0.08, crisis: 0.003 },
+    provocatorio: { fame: 12, conduct: -0.25, crisis: 0.014 },
+  } as Record<SocialStyle, { fame: number; conduct: number; crisis: number }>,
+  scandalConduct: -18,
+  /** Interviews: days, weeks between two, chance of doing well. */
+  interview: { days: 1, cooldownWeeks: 6, base: 0.6, perSkill: 0.004, badFame: 1, badConduct: -6 },
+  tones: {
+    elogio: { fame: 1.5, conduct: 2, morale: 1, trust: 0, club: 6, badClub: -2 },
+    ambizione: { fame: 4, conduct: -2, morale: 3, trust: 2, club: -7, badClub: -14 },
+    difesa: { fame: 2, conduct: 0, morale: 7, trust: 6, club: -4, badClub: -10 },
+  } as Record<InterviewTone, { fame: number; conduct: number; morale: number; trust: number; club: number; badClub: number }>,
+};
+
+export const SPONSORS = {
+  /** Yearly money: base × e^(growth × fame) × factor of the kind × chance. */
+  base: 30,
+  growth: 0.108,
+  kind: { tecnico: 1.2, commerciale: 1 } as Record<SponsorKind, number>,
+  spread: 0.25,
+  /** Fame needed to interest anybody, and conduct below which nobody calls. */
+  minFame: 12,
+  minConduct: 40,
+  /** Brands by size: fame from which they call, career level needed (index of AGENT.levels). */
+  tiers: [
+    { fame: 0, level: 0, brands: { tecnico: ['Tacco12', 'Bomber Sport', 'Zolla'], commerciale: ['Autofficina Ruota d’Oro', 'Pizzeria Corner', 'Palestra Fit Point', 'Bar Centrale'] } },
+    { fame: 38, level: 1, brands: { tecnico: ['Strika', 'Vortex Football', 'Kappatre'], commerciale: ['Aranciata Solei', 'Banca Ponte', 'Occhiali Lumen', 'Snack Croc'] } },
+    { fame: 65, level: 2, brands: { tecnico: ['Falcon', 'Trevo', 'Apex One'], commerciale: ['Cronos Orologi', 'Nova Mobile', 'Aerea Airlines', 'Volt Energy'] } },
+  ] as { fame: number; level: number; brands: Record<SponsorKind, string[]> }[],
+  /** One technical sponsor and a few others for each player. */
+  max: { tecnico: 1, commerciale: 2 } as Record<SponsorKind, number>,
+  years: [1, 3] as [number, number],
+  /** Search: days, weeks between two, chance (marketing above the base skill, fame), possible second offer. */
+  search: { days: 1, cooldownWeeks: 8, base: 0.45, perMarketing: 0.008, perFame: 0.004 },
+  /** Weekly chance per point of fame that a brand calls by itself. */
+  spontaneous: 0.0003,
+  lifetimeWeeks: 4,
+  /** Asking for more, once: size, chance, risk that the brand leaves when it says no. */
+  raise: { factor: 1.2, base: 0.45, perSkill: 0.006, leaves: 0.4 },
+  /** Agent's share: choices, usual one, trust lost for every point above it. */
+  shares: [0.1, 0.15, 0.2, 0.25],
+  share: 0.15,
+  trustPerPoint: -0.8,
+  signedTrust: 3,
+  signedMorale: 4,
+  /** Clauses: lowest conduct, appearances below which the next instalment is halved. */
+  conductClause: 35,
+  minAppearances: 12,
+  brokenTrust: -5,
 };

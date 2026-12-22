@@ -18,6 +18,8 @@ export function goalValue(state: GameState, g: SeasonGoal): number {
       return seasonAccounts(state, state.meta.season).income;
     case 'osservati':
       return a.observed - g.start;
+    case 'sponsor':
+      return a.sponsored - g.start;
     case 'reputazione':
       return Math.max(0, Math.floor((a.reputation - g.start) * 10) / 10);
   }
@@ -34,7 +36,7 @@ export function setSeasonGoals(state: GameState): void {
   a.goals = kinds.map((kind) => ({
     kind,
     target: GOALS.season[kind][level],
-    start: kind === 'contratti' ? a.signed : kind === 'osservati' ? a.observed : kind === 'reputazione' ? a.reputation : 0,
+    start: kind === 'contratti' ? a.signed : kind === 'osservati' ? a.observed : kind === 'reputazione' ? a.reputation : kind === 'sponsor' ? a.sponsored : 0,
     done: false,
   }));
 }
@@ -46,6 +48,10 @@ export function milestoneReached(state: GameState, id: MilestoneId): boolean {
       return a.signed > 0;
     case 'cinqueAssistiti':
       return a.mandates.length >= 5;
+    case 'primoSponsor':
+      return a.sponsored > 0;
+    case 'battiRivale':
+      return a.rivals.some((r) => r.lost > 0);
     case 'licenzaNazionale':
       return a.licence >= 1;
     case 'primoUfficio':

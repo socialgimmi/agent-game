@@ -5,6 +5,7 @@ import { mandateOf } from '../../engine/agent/agent';
 import { askRenewal, loanObstacle, renewalObstacle, searchLoan, searchClubs, searchObstacle } from '../../engine/agent/offers';
 import { approachChance, approachObstacle, approachPlayer, dropClient, isMinor, legalTerms, renewMandate, tripCost, type MandateTerms } from '../../engine/agent/recruit';
 import { promiseObstacle } from '../../engine/agent/people';
+import { hasOtherAgent, indemnityFor, otherMandateEnding } from '../../engine/agent/rivals';
 import type { Mandate, Player, PromiseKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { euro, fullName, percent, seasonLabel } from '../format';
@@ -105,6 +106,13 @@ function ApproachModal({ player, onClose }: { player: Player; onClose: () => voi
         </dd>
       </dl>
       <p className="muted small">Se rifiuta, dovrai aspettare {AGENT.approach.cooldownWeeks} settimane per riprovare.{draft.promise && ' Le promesse si ricordano: se non le mantieni, perdi la sua fiducia.'}</p>
+      {hasOtherAgent(player) && (
+        <div className={`notice ${otherMandateEnding(game, player) ? '' : 'warn'}`} data-testid="other-agent">
+          {otherMandateEnding(game, player)
+            ? 'Il mandato con il suo procuratore è in scadenza: puoi contattarlo secondo le regole.'
+            : `Il suo mandato è ancora in corso: contattarlo è contro le regole. Rischi punti di penalità e, se firma, paghi ${euro(indemnityFor(player))} di indennizzo.`}
+        </div>
+      )}
       {obstacle && <div className="notice warn">{obstacle}</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button onClick={onClose}>Annulla</button>

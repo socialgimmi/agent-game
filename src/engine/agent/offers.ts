@@ -3,7 +3,7 @@
  * they offer, how they answer to requests, and the signing. MUTATES the state.
  */
 
-import { AGENT, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
+import { AGENT, FEDERATION, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
 import { clubPayroll } from '../finance/finance';
 import { playerEcon, valueFactor, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
@@ -19,6 +19,7 @@ import { directorOf, relationOf, remember } from './directors';
 import { changeMorale, isHomeClub, personalityOf } from './people';
 import { isMinor, type Outcome } from './recruit';
 import { packageCost } from './talks';
+import { isDoubleMandate, sameRoleClients, sanction, suspensionObstacle } from './federation';
 import { absoluteWeek } from './time';
 
 const fullName = (p: Player) => `${p.firstName} ${p.lastName}`;
@@ -255,6 +256,8 @@ export function gatherOffers(state: GameState, p: Player, count: number, rng: Rn
 /** Why clubs cannot be looked for now (null = they can). */
 export function searchObstacle(state: GameState, p: Player): string | null {
   if (!isClient(p)) return 'Non è un tuo assistito.';
+  const suspended = suspensionObstacle(state);
+  if (suspended) return suspended;
   if (state.agent.searches.includes(p.id)) return 'Lo hai già proposto: le risposte arrivano la prossima settimana.';
   if (p.loan) return 'È in prestito fino a fine stagione.';
   if (p.teamId !== null && justMoved(state, p)) return 'Ha cambiato squadra da poco: per ora resta dov’è.';
@@ -278,6 +281,8 @@ export function searchClubs(state: GameState, playerId: number): Outcome {
 /** Why a loan cannot be looked for now (null = it can). */
 export function loanObstacle(state: GameState, p: Player): string | null {
   if (!isClient(p)) return 'Non è un tuo assistito.';
+  const suspended = suspensionObstacle(state);
+  if (suspended) return suspended;
   if (p.teamId === null) return 'È senza squadra.';
   if (p.loan) return 'È già in prestito.';
   if (!isWindowOpen(state)) return 'Il mercato è chiuso.';
@@ -449,8 +454,8 @@ function startLoan(state: GameState, p: Player, toTeamId: number): void {
   state.news.push({ season: state.meta.season, kind: 'transfer', text: `${fullName(p)} va in prestito da ${state.teams[from].name} a ${state.teams[toTeamId].name}`, teamIds: [from, toTeamId], playerIds: [p.id] });
 }
 
-/** The client signs. */
-export function signOffer(state: GameState, offerId: number): Outcome {
+/** The client signs. `declared`: a double mandate (see federation.ts) is declared to him and to the federation. */
+export function signOffer(state: GameState, offerId: number, declared = false): Outcome {
   const a = state.agent;
   const o = pendingById(state, offerId);
   if (!o) return { ok: false, reason: 'L’offerta non è più valida.' };
@@ -492,6 +497,8 @@ export function signOffer(state: GameState, offerId: number): Outcome {
     if (o.clause > 0) p.contract.clause = o.clause;
     else delete p.contract.clause;
   }
+  const double = isDoubleMandate(state, o);
+  const crowded = own ? [] : sameRoleClients(state, p, team.id);
   o.status = 'signed';
   for (const x of a.offers) if (x.playerId === p.id && x.status === 'pending') x.status = 'withdrawn';
   a.searches = a.searches.filter((id) => id !== p.id);
@@ -521,9 +528,20 @@ export function signOffer(state: GameState, offerId: number): Outcome {
   book(state, 'agentFee', income.agentFee, `Compenso da ${team.name} per ${fullName(p)}`, p.id);
   let extra = '';
   const greedy = o.kind === 'loan' ? 0 : (income.agentFee / o.salary - TALKS.feeSuspicionFrom) * 100;
-  if (greedy > 0 && Rng.fromSeed(`${state.meta.seed}:compenso:${o.id}`).chance(Math.min(0.9, greedy * TALKS.feeSuspicionPerPoint))) {
+  if (double && declared) changeTrust(m, FEDERATION.conflict.declaredTrust);
+  else if (greedy > 0 && Rng.fromSeed(`${state.meta.seed}:compenso:${o.id}`).chance(Math.min(0.9, greedy * TALKS.feeSuspicionPerPoint))) {
     changeTrust(m, TALKS.feeSuspicionTrust);
     extra = ` Ma ha saputo quanto ti ha pagato il club, e non gli è piaciuto.`;
+  }
+  if (double && !declared) {
+    const C = FEDERATION.conflict;
+    if (Rng.fromSeed(`${state.meta.seed}:conflitto:${o.id}`).chance(Math.max(0.05, C.found + skillOf(a, 'legal') * C.perLegal))) extra += ` ${sanction(state, C.points, `Per ${fullName(p)} ti sei fatto pagare dal club e dal giocatore senza dichiararlo.`)}`;
+  }
+  for (const x of crowded) {
+    const other = mandateOf(state, x.id)!;
+    changeTrust(other, FEDERATION.sameRole.trust);
+    changeMorale(other, FEDERATION.sameRole.morale);
+    extra += ` ${fullName(x)}, che gioca nello stesso ruolo, non l’ha presa bene.`;
   }
   const G = AGENT.reputationGain;
   const factor = Math.max(G.minFactor, Math.min(G.maxFactor, (team.reputation + G.reach - a.reputation) / G.reach)) * (o.kind === 'loan' ? G.loanFactor : 1);

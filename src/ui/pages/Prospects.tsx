@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { AGENT } from '../../engine/config';
 import { agentLevel, isLocalClub, worksIn } from '../../engine/agent/agent';
 import { approachChance, isWithinReach, playerCountry, toggleShortlist } from '../../engine/agent/recruit';
+import { hasOtherAgent, otherMandateEnding, rivalById } from '../../engine/agent/rivals';
 import { REGION_BY_ID } from '../../engine/generator/regions';
 import { activeLeagues } from '../../engine/league/game';
 import { LEAGUE_BY_ID } from '../../engine/leagues/leagues';
 import { ageOf } from '../../engine/ratings';
-import { OTHER_AGENT, USER_AGENT, type Player } from '../../engine/types';
+import type { Player } from '../../engine/types';
 import { useGame, useGameStore } from '../../store/gameStore';
 import { ApproachButton } from '../components/AgentActions';
 import { LevelCell, levelOf, PosBadge, PotentialCell } from '../components/Badges';
@@ -18,7 +19,7 @@ import { SortableTable } from '../components/SortableTable';
 import { LEVEL_LABEL, seasonLabel } from '../format';
 import { LeagueBadge } from '../leagues';
 
-type View = 'liberi' | 'svincolati' | 'scadenza' | 'preferiti';
+type View = 'liberi' | 'altri' | 'svincolati' | 'scadenza' | 'preferiti';
 const MAX_ROWS = 100;
 
 export function ProspectsPage() {
@@ -38,7 +39,7 @@ export function ProspectsPage() {
 
   const q = query.trim().toLowerCase();
   const found = Object.values(game.players)
-    .filter((p) => (view === 'preferiti' ? shortlist.has(p.id) && !p.retired : isWithinReach(game, p) && p.agentId !== USER_AGENT && p.agentId !== OTHER_AGENT))
+    .filter((p) => (view === 'preferiti' ? shortlist.has(p.id) && !p.retired : isWithinReach(game, p) && (view === 'altri' ? hasOtherAgent(p) : p.agentId == null)))
     .filter((p) => view !== 'svincolati' || p.teamId === null)
     .filter((p) => view !== 'scadenza' || (p.teamId !== null && p.contract.expiresSeason <= season))
     .filter((p) => matchesPosition(p, role) && (!maxAge || ageOf(p, season) <= Number(maxAge)) && (!q || `${p.firstName} ${p.lastName}`.toLowerCase().includes(q)))
@@ -60,6 +61,7 @@ export function ProspectsPage() {
             { id: 'liberi', label: 'Senza procuratore' },
             { id: 'scadenza', label: 'In scadenza' },
             { id: 'svincolati', label: 'Senza squadra' },
+            { id: 'altri', label: 'Con altri procuratori' },
             { id: 'preferiti', label: `Preferiti (${game.shortlist.length})` },
           ]}
         />
@@ -91,6 +93,7 @@ export function ProspectsPage() {
         <span className="muted small">{found.length > MAX_ROWS ? `primi ${MAX_ROWS} di ${found.length}` : `${found.length} giocatori`}</span>
       </div>
       <p className="muted small">
+        {view === 'altri' && <>Contattare chi ha un mandato ancora in corso è contro le regole: rischi punti di penalità e paghi un indennizzo. </>}
         I più facili da sistemare sono i giocatori senza squadra o con il contratto in scadenza: puoi trattare subito, anche a mercato chiuso. Livello e potenziale sono stime: guardali dal vivo per conoscerli meglio.
       </p>
       <div className="card flush">
@@ -132,6 +135,9 @@ export function ProspectsPage() {
                   ),
               },
               { key: 'exp', label: 'Contratto', sort: (p) => (p.teamId === null ? 0 : p.contract.expiresSeason), render: (p) => (p.teamId === null ? '–' : seasonLabel(p.contract.expiresSeason)) },
+              ...(view === 'altri'
+                ? [{ key: 'agent', label: 'Procuratore', render: (p: Player) => <span className="small">{rivalById(game, p.agentId)?.name ?? 'Altro'}<div className={`tiny ${otherMandateEnding(game, p) ? 't-good' : 't-bad'}`}>{otherMandateEnding(game, p) ? 'mandato in scadenza' : 'mandato in corso'}</div></span> }]
+                : []),
               { key: 'chance', label: 'Accetta', title: `Probabilità con commissione del ${AGENT.commissionDefault * 100}% e mandato di una stagione`, numeric: true, sort: chance, render: (p) => `${Math.round(chance(p) * 20) * 5}%` },
               { key: 'act', label: '', render: (p) => <ApproachButton player={p} small /> },
             ]}

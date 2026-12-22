@@ -2,6 +2,7 @@ import { ArrowRight, Info } from 'lucide-react';
 import { AGENT, SCOUTING } from '../../engine/config';
 import { agentLevel, agentName, clientCapacity, clientsOf, levelIndex, mandateOf, reputationLevel, seasonAccounts } from '../../engine/agent/agent';
 import { weeklyCosts } from '../../engine/agent/agency';
+import { suspensionObstacle } from '../../engine/agent/federation';
 import { pendingOffers, renewalKind } from '../../engine/agent/offers';
 import { absoluteWeek } from '../../engine/agent/time';
 import { nextDay } from '../../engine/league/round';
@@ -34,17 +35,20 @@ export function Dashboard() {
   const day = nextDay(game);
   const coming = matches.filter((f) => !f.result && day !== null && Math.floor(f.day) === Math.floor(day)).slice(0, 8);
 
+  const suspended = suspensionObstacle(game);
   const heldBack = reputationLevel(a.reputation) > levelIndex(a);
 
   // What needs the agent's attention, most urgent first.
   const todo: { key: string; text: string; to: string }[] = [];
   if (offers.length) todo.push({ key: 'offers', text: offers.length === 1 ? 'Un’offerta aspetta la tua risposta' : `${offers.length} offerte aspettano la tua risposta`, to: '/trattative' });
+  if (a.sponsorOffers.length) todo.push({ key: 'sponsor', text: a.sponsorOffers.length === 1 ? 'Uno sponsor aspetta una risposta' : `${a.sponsorOffers.length} sponsor aspettano una risposta`, to: '/sponsor' });
   for (const p of clients) {
     if (p.teamId === null) todo.push({ key: `free${p.id}`, text: `${fullName(p)} è senza squadra: proponilo ai club`, to: `/giocatore/${p.id}` });
     else if (renewalKind(game, p) && !offers.some((o) => o.playerId === p.id)) todo.push({ key: `contract${p.id}`, text: `Il contratto di ${fullName(p)} scade a giugno`, to: `/giocatore/${p.id}` });
     if (mandateOf(game, p.id)!.expiresSeason <= season && week > 26) todo.push({ key: `mandate${p.id}`, text: `Il tuo mandato con ${fullName(p)} scade a giugno`, to: `/giocatore/${p.id}` });
   }
   if (a.cash < 0) todo.unshift({ key: 'red', text: 'Il conto è in rosso: rischi il fallimento', to: '/finanze' });
+  if (suspended) todo.unshift({ key: 'ban', text: suspended, to: '/agenzia' });
   if (heldBack) todo.push({ key: 'licence', text: 'Per salire di livello ti serve una licenza più alta', to: '/agenzia' });
   if (SCOUTING.tournament.weeks.includes(week) && a.lastTournament !== absoluteWeek(game)) todo.push({ key: 'cup', text: 'Questa settimana c’è un torneo giovanile', to: '/scouting' });
   if (clients.length < clientCapacity(a)) todo.push({ key: 'recruit', text: clients.length === 0 ? 'Trova il tuo primo assistito' : `Puoi seguire altri ${clientCapacity(a) - clients.length} giocatori`, to: '/talenti' });

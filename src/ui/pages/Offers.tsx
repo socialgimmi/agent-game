@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { AGENT, TALKS } from '../../engine/config';
+import { AGENT, FEDERATION, TALKS } from '../../engine/config';
 import { clientOpinion, maxContractYears, offerIncome, pendingOffers, refuseOffer, signOffer, type Opinion } from '../../engine/agent/offers';
 import { auctionObstacle, mentionRivals, minClause, packageCost, pressureObstacle, requestTerms, rivalOffers, startAuction, termsOf, termsProblem } from '../../engine/agent/talks';
+import { isDoubleMandate, sameRoleClients } from '../../engine/agent/federation';
 import { absoluteWeek } from '../../engine/agent/time';
 import type { ContractOffer, ContractOfferStatus, OfferTerms } from '../../engine/types';
 import { useGame, useGameStore } from '../../store/gameStore';
@@ -102,6 +103,9 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
   const left = offer.expiresWeek - absoluteWeek(game);
   const loan = offer.kind === 'loan';
   const pressure = pressureObstacle(game, offer);
+  const [declared, setDeclared] = useState(false);
+  const double = isDoubleMandate(game, offer);
+  const crowded = offer.kind === 'free' || offer.kind === 'transfer' || loan ? sameRoleClients(game, p, offer.clubId) : [];
   const real = rivalOffers(game, offer).length > 0;
   const parts = [
     income.yearly > 0 && `${euro(income.yearly)} a stagione`,
@@ -185,8 +189,19 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
           </div>
         )}
         {!loan && offer.patience <= 0 && <span className="chip red" style={{ alignSelf: 'flex-start' }}>Ultima proposta: un’altra richiesta troppo alta e il club si ritira</span>}
+        {crowded.length > 0 && (
+          <div className="notice warn">Conflitto di interesse: {crowded.map((x) => `${x.firstName} ${x.lastName}`).join(', ')}, tuo assistito, gioca nello stesso ruolo in questo club e non la prenderà bene.</div>
+        )}
+        {double && (
+          <label className="notice warn" style={{ display: 'block' }} data-testid="declare">
+            Con un compenso oltre il {percent(FEDERATION.conflict.limit)} dello stipendio lavori anche per il club: è un doppio mandato. Se non lo dichiari, rischi una sanzione della federazione.
+            <span className="row small" style={{ marginTop: 6 }}>
+              <input type="checkbox" checked={declared} onChange={(e) => setDeclared(e.target.checked)} /> Dichiaralo (nessun rischio, ma il giocatore si fiderà un po’ meno)
+            </span>
+          </label>
+        )}
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button className="btn-primary" disabled={opinion === 'contrario'} title={opinion === 'contrario' ? 'Il giocatore non vuole firmare a queste condizioni' : ''} onClick={() => void act((g) => signOffer(g, offer.id))} data-testid="sign">
+          <button className="btn-primary" disabled={opinion === 'contrario'} title={opinion === 'contrario' ? 'Il giocatore non vuole firmare a queste condizioni' : ''} onClick={() => void act((g) => signOffer(g, offer.id, declared))} data-testid="sign">
             Accetta e firma
           </button>
           {!loan && (

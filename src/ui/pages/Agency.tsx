@@ -1,13 +1,14 @@
 import { Check } from 'lucide-react';
-import { AGENT, EXAM, LICENCES, OFFICES, STAFF } from '../../engine/config';
+import { AGENT, EXAM, FEDERATION, LICENCES, OFFICES, STAFF } from '../../engine/config';
 import { clientCapacity, worksIn } from '../../engine/agent/agent';
 import { assignScout, dismiss, examChance, examObstacle, hire, hireObstacle, moveOffice, officeObstacle, staffCandidates, takeExam, weeklyCosts } from '../../engine/agent/agency';
+import { appeal, appealChance, appealObstacle, suspensionObstacle } from '../../engine/agent/federation';
 import { activeLeagues } from '../../engine/league/game';
 import { STAFF_ROLES, type StaffRole } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { act } from '../components/act';
 import { Card, PageHead, Stat } from '../components/Page';
-import { euro, LEVEL_LABEL, percent, ratingClass, regionName } from '../format';
+import { euro, LEVEL_LABEL, percent, ratingClass, regionName, weekLabel } from '../format';
 
 const OFFICE: Record<(typeof OFFICES)[number]['id'], string> = { casa: 'Casa tua', condiviso: 'Scrivania condivisa', ufficio: 'Ufficio', sede: 'Sede in centro', palazzo: 'Palazzo dell’agenzia' };
 const LICENCE: Record<(typeof LICENCES)[number]['id'], string> = { provvisoria: 'Provvisoria', nazionale: 'Nazionale', internazionale: 'Internazionale' };
@@ -71,6 +72,47 @@ function LicenceCard() {
   );
 }
 
+function DisciplineCard() {
+  const game = useGame();
+  const d = game.agent.discipline;
+  const suspended = suspensionObstacle(game);
+  const obstacle = appealObstacle(game);
+  const F = FEDERATION;
+  return (
+    <Card title={`Disciplina: ${d.points} punti di penalità`}>
+      <div className="stack" style={{ gap: 10 }} data-testid="discipline">
+        {suspended && (
+          <div className="notice warn">
+            <span>
+              {suspended} Non puoi proporti a nuovi giocatori, cercare club o sponsor. Le offerte già arrivate restano valide.
+            </span>
+          </div>
+        )}
+        <p className="muted small" style={{ margin: 0 }}>
+          Dà punti contattare un giocatore con un mandato in corso ({F.contact.points}) o farsi pagare anche dal club senza dichiararlo ({F.conflict.points}), se vieni scoperto. Da {F.fine.from} punti arriva la multa, da {F.suspension.from} la sospensione, da {F.downgrade} perdi un grado di licenza. Ogni estate se ne cancellano {F.yearly}.
+        </p>
+        {suspended && (
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button disabled={!!obstacle} title={obstacle ?? ''} onClick={() => void act(appeal)} data-testid="appeal">
+              Fai ricorso ({euro(F.appeal.cost)})
+            </button>
+            <span className="muted small">{obstacle ?? `Se è accolto (circa ${Math.round(appealChance(game) * 20) * 5}%), dimezza la sospensione.`}</span>
+          </div>
+        )}
+        {d.log.length > 0 && (
+          <ul className="stack small" style={{ gap: 4, margin: 0, paddingLeft: 18 }}>
+            {[...d.log].reverse().slice(0, 6).map((x, i) => (
+              <li key={i}>
+                {x.text} <b>+{x.points}</b> <span className="muted">{weekLabel(x.season, x.week)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function OfficeCard() {
   const game = useGame();
   const a = game.agent;
@@ -122,6 +164,7 @@ function StaffCard() {
   const a = game.agent;
   const countries = [...new Set(activeLeagues(game).map((l) => l.country))].filter((c) => worksIn(a, c));
   const candidates = staffCandidates(game);
+  const move = (id: string, country: string) => void act((g) => assignScout(g, id, country));
   return (
     <Card title={`Collaboratori (${a.staff.length} di ${OFFICES[a.office].staff})`}>
       {a.staff.length > 0 && (
@@ -140,7 +183,7 @@ function StaffCard() {
                   <td className="num">{euro(s.salary)} a settimana</td>
                   <td>
                     {s.role === 'scout' && countries.length > 1 && (
-                      <select value={s.country ?? a.country} onChange={(e) => void act((g) => assignScout(g, s.id, e.target.value))} aria-label="Paese dell’osservatore">
+                      <select value={s.country ?? a.country} onChange={(e) => move(s.id, e.target.value)} aria-label="Paese dell’osservatore">
                         {countries.map((c) => (
                           <option key={c} value={c}>
                             {regionName(c)}
@@ -215,6 +258,7 @@ export function AgencyPage() {
       </div>
       <div className="stack" style={{ gap: 16 }}>
         <LicenceCard />
+        <DisciplineCard />
         <OfficeCard />
         <StaffCard />
       </div>

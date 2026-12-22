@@ -16,7 +16,7 @@ const SKILL_HELP: Record<AgentSkillKey, string> = {
   scouting: 'Le stime sui giocatori sono più precise.',
   charisma: 'I giocatori accettano e rinnovano il mandato più volentieri.',
   legal: 'Convince le famiglie dei minorenni e aiuta agli esami per la licenza.',
-  marketing: 'Servirà con gli sponsor, non ancora presenti nel gioco.',
+  marketing: 'Attira sponsor migliori, rende gli assistiti più popolari e riescono meglio le interviste.',
   network: 'Più club rispondono quando proponi un assistito.',
 };
 

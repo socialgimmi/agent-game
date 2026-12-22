@@ -75,6 +75,7 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     refusals: {},
     signed: 0,
     ...freshAgency(),
+    ...freshMarket(),
     messages: [],
     ledger: [],
     cashHistory: [{ season, week: 1, cash: start.cash }],
@@ -85,6 +86,11 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
 /** Everything about scouting, office, staff, licence, goals and debts, as at the start of a career. */
 export function freshAgency(): Pick<AgentState, 'practice' | 'courseFrom' | 'examFrom' | 'seen' | 'watching' | 'observed' | 'licence' | 'office' | 'staff' | 'goals' | 'milestones' | 'loan' | 'redWeeks'> {
   return { practice: {}, courseFrom: 0, examFrom: 0, seen: {}, watching: [], observed: 0, licence: 0, office: 0, staff: [], goals: [], milestones: [], loan: null, redWeeks: 0 };
+}
+
+/** Sponsors, rivals and discipline, as at the start of a career (the rivals are created with the world). */
+export function freshMarket(): Pick<AgentState, 'sponsorOffers' | 'sponsors' | 'sponsored' | 'sponsorSearches' | 'rivals' | 'discipline'> {
+  return { sponsorOffers: [], sponsors: [], sponsored: 0, sponsorSearches: [], rivals: [], discipline: { points: 0, suspendedUntil: 0, log: [] } };
 }
 
 export function agentName(a: Pick<AgentState, 'firstName' | 'lastName'>): string {

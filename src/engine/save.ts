@@ -1,7 +1,9 @@
 import { LICENCES } from './config';
 import { SAVE_VERSION } from './league/game';
-import { freshAgency, reputationLevel } from './agent/agent';
+import { freshAgency, freshMarket, reputationLevel } from './agent/agent';
 import { setSeasonGoals } from './agent/goals';
+import { freshImage } from './agent/media';
+import { createRivals } from './agent/rivals';
 import { freshBond } from './agent/people';
 import { roundMoney } from './ratings';
 import type { GameState } from './types';
@@ -39,6 +41,13 @@ function toVersion3(g: GameState): void {
   setSeasonGoals(g);
 }
 
+/** Version 4: rivals with a name, image of the clients, sponsors, discipline. */
+function toVersion4(g: GameState): void {
+  Object.assign(g.agent, freshMarket());
+  for (const m of g.agent.mandates) if (g.players[m.playerId]) Object.assign(m, freshImage(g, g.players[m.playerId]));
+  createRivals(g);
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
@@ -46,6 +55,7 @@ export function migrate(raw: GameState): GameState {
   }
   if (raw.meta.version < 2) toVersion2(raw);
   if (raw.meta.version < 3) toVersion3(raw);
+  if (raw.meta.version < 4) toVersion4(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

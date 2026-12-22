@@ -13,6 +13,10 @@ import { clubWantsToKeep, gatherLoans, gatherOffers, makeOffer, pendingOffers, r
 import { checkGoals, setSeasonGoals } from './goals';
 import { changeMorale, peopleWeek } from './people';
 import { endMandate } from './recruit';
+import { forgivePoints } from './federation';
+import { mediaWeek } from './media';
+import { moveToRival, rivalsNewSeason, rivalsWeek } from './rivals';
+import { sponsorsNewSeason, sponsorsWeek } from './sponsors';
 import { forgetOldNotes, scoutingWeek, watchedMatches } from './scouting';
 import { weeklyRaise } from './talks';
 import { absoluteWeek } from './time';
@@ -41,6 +45,9 @@ export function agentWeek(state: GameState): void {
 
   // 2. What the clients think of the week; the directors slowly forget.
   peopleWeek(state, rng);
+  mediaWeek(state, Rng.fromSeed(`${state.meta.seed}:media:${now}`));
+  sponsorsWeek(state, Rng.fromSeed(`${state.meta.seed}:sponsor-settimana:${now}`));
+  rivalsWeek(state, Rng.fromSeed(`${state.meta.seed}:rivali-settimana:${now}`));
   fadeRelations(state);
   sellOnPayments(state);
 
@@ -63,6 +70,7 @@ export function agentWeek(state: GameState): void {
     if (m.trust < AGENT.trust.revokeBelow) {
       sendMessage(state, { kind: 'mandate', title: `${fullName(p)} revoca il mandato`, text: 'Non ha più fiducia in te e si affida ad altri.', playerId: p.id });
       endMandate(state, p.id);
+      moveToRival(state, p, rng);
       a.refusals[p.id] = now + AGENT.approach.cooldownWeeks * 2;
     } else if (m.trust < PEOPLE.warnTrust && !m.warned) {
       m.warned = true;
@@ -170,6 +178,9 @@ export function agentNewSeason(state: GameState): void {
   if (total > 0) sendMessage(state, { kind: 'money', title: 'Commissioni della nuova stagione', text: `I club hanno pagato le rate annuali dei contratti in corso: ${total.toLocaleString('it-IT')} €.` });
   const ending = a.mandates.filter((m) => m.expiresSeason === season).length;
   if (ending > 0) sendMessage(state, { kind: 'mandate', title: `${ending} ${ending === 1 ? 'mandato' : 'mandati'} in scadenza a giugno`, text: 'Rinnovali durante la stagione dalla pagina dei tuoi assistiti, altrimenti li perderai.' });
+  sponsorsNewSeason(state);
+  rivalsNewSeason(state);
+  forgivePoints(state);
   yearlyDuties(state);
   forgetOldNotes(state);
   setSeasonGoals(state);

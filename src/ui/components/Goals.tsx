@@ -10,11 +10,14 @@ const GOAL: Record<SeasonGoal['kind'], (n: number) => string> = {
   assistiti: (n) => `Rappresenta ${n} giocatori`,
   incassi: (n) => `Incassa ${euro(n)}`,
   osservati: (n) => `Osserva giocatori dal vivo ${n} volte`,
+  sponsor: (n) => `Firma ${n} contratti di sponsor`,
   reputazione: (n) => `Guadagna ${n} punti di reputazione`,
 };
 const MILESTONE: Record<MilestoneId, string> = {
   primoContratto: 'Firma il primo contratto',
   cinqueAssistiti: 'Rappresenta cinque giocatori',
+  primoSponsor: 'Firma il primo sponsor per un assistito',
+  battiRivale: 'Strappa un cliente a un procuratore rivale',
   licenzaNazionale: 'Ottieni la licenza nazionale',
   primoUfficio: 'Lascia casa e apri una sede',
   conto100k: 'Metti da parte 100.000 €',
