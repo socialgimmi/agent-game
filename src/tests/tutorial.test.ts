@@ -1,3 +1,4 @@
+import { createAgent, DEFAULT_AGENT, renameAgency } from '../engine/agent/agent';
 import { describe, expect, it } from 'vitest';
 import { AGENT, LIMITS, TUTORIAL } from '../engine/config';
 import { searchClubs, pendingOffers, searchObstacle, signOffer } from '../engine/agent/offers';
@@ -11,6 +12,29 @@ import { packSave, parseSave, serializeSave, unpackSave } from '../engine/save';
 import { takeClient, testGame } from './helpers';
 
 const TERMS = { commission: AGENT.commissionDefault, years: 1 };
+
+describe('name of the agency', () => {
+  it('is chosen at the start, made from the surname when empty, and can be changed', () => {
+    const named = createAgent({ ...DEFAULT_AGENT, agency: '  Gol   e Affari ' }, 2027);
+    expect(named.agency).toBe('Gol e Affari');
+    expect(createAgent({ ...DEFAULT_AGENT, agency: ' ' }, 2027).agency).toBe('Agenzia Rossi');
+    const g = testGame('nome', ['it5']);
+    expect(renameAgency(g, '   ').ok).toBe(false);
+    expect(renameAgency(g, 'x'.repeat(100)).ok).toBe(true);
+    expect(g.agent.agency).toHaveLength(AGENT.agencyNameMax);
+  });
+
+  it('is given to the careers of the sixth version', () => {
+    const g = testGame('sesta', ['it5']);
+    const raw = JSON.parse(serializeSave(g));
+    raw.meta.version = 6;
+    delete raw.agent.agency;
+    raw.agent.offers = [{ id: 1, squadRole: 'rotazione', playerId: 1, status: 'refused' }];
+    const { agent } = parseSave(JSON.stringify(raw));
+    expect(agent.agency).toBe('Agenzia Rossi');
+    expect(agent.offers[0].naturalRole).toBe('rotazione');
+  });
+});
 
 describe('guide of the first weeks', () => {
   it('leads whoever follows it to the first contract, from the first day', () => {

@@ -1,6 +1,6 @@
 import { Download, Monitor, Moon, Play, RefreshCw, Sun, Trash2, Upload } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { DEFAULT_AGENT, startingProfile, type NewAgentOptions } from '../../engine/agent/agent';
+import { DEFAULT_AGENT, defaultAgencyName, startingProfile, type NewAgentOptions } from '../../engine/agent/agent';
 import { AGENT } from '../../engine/config';
 import { REGION_BY_ID, REGIONS } from '../../engine/generator/regions';
 import { LEAGUES } from '../../engine/leagues/leagues';
@@ -173,6 +173,10 @@ export function Home() {
             <label className="field">
               Cognome
               <input value={form.lastName} onChange={(e) => change({ lastName: e.target.value })} maxLength={24} data-testid="last-name" />
+            </label>
+            <label className="field">
+              Nome dell’agenzia
+              <input value={form.agency ?? ''} placeholder={defaultAgencyName(form.lastName.trim() || 'Rossi')} onChange={(e) => change({ agency: e.target.value })} maxLength={AGENT.agencyNameMax} data-testid="agency-name" />
             </label>
             <label className="field">
               Età: {form.age} anni

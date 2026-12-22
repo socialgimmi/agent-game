@@ -14,7 +14,7 @@ export function CareerOverPage() {
     <>
       <PageHead eyebrow={weekLabel(over.season, over.week)} title="Carriera finita" />
       <div className="notice warn" data-testid="over">
-        {agentName(a)} è in bancarotta: il conto è rimasto in rosso troppo a lungo e la federazione ha ritirato la licenza.
+        {a.agency} di {agentName(a)} è in bancarotta: il conto è rimasto in rosso troppo a lungo e la federazione ha ritirato la licenza.
       </div>
       <div className="grid grid-4" style={{ margin: '16px 0' }}>
         <Stat label="Livello raggiunto" value={LEVEL_LABEL[agentLevel(a).id]} />

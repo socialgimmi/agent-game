@@ -59,7 +59,7 @@ export function Dashboard() {
         <AgentAvatar agent={a} season={season} size={86} />
         <div>
           <div className="tiny" style={{ letterSpacing: '0.12em', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>
-            {LEVEL_LABEL[agentLevel(a).id]} · {seasonLabel(season)}
+            {a.agency} · {LEVEL_LABEL[agentLevel(a).id]} · {seasonLabel(season)}
           </div>
           <h1>{agentName(a)}</h1>
           <div className="hero-sub">

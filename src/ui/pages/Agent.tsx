@@ -60,7 +60,7 @@ export function AgentPage() {
         <AgentAvatar agent={a} season={season} size={110} />
         <div>
           <div className="tiny" style={{ letterSpacing: '0.12em', textTransform: 'uppercase', opacity: 0.85, fontWeight: 700 }}>
-            {LEVEL_LABEL[agentLevel(a).id]}
+            {a.agency} · {LEVEL_LABEL[agentLevel(a).id]}
           </div>
           <h1>{agentName(a)}</h1>
           <div className="hero-sub">

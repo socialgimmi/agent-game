@@ -95,6 +95,8 @@ export interface Contract {
   expiresSeason: number;
   /** Release clause: any club paying it gets the player. */
   clause?: number;
+  /** Place in the squad agreed by the agent, above the one the club had in mind: the coach takes it into account. */
+  role?: SquadRole;
 }
 
 export interface Injury {
@@ -840,6 +842,8 @@ export interface CommissionDeal {
 export type ContractOfferKind = 'renewal' | 'firstPro' | 'transfer' | 'free' | 'loan';
 export type ContractOfferStatus = 'pending' | 'signed' | 'refused' | 'withdrawn' | 'expired';
 export type SquadRole = 'titolare' | 'rotazione' | 'riserva';
+/** From the last to the first. */
+export const SQUAD_ROLES: readonly SquadRole[] = ['riserva', 'rotazione', 'titolare'];
 
 /** Everything the agent and a club can negotiate. */
 export interface OfferTerms {
@@ -856,6 +860,8 @@ export interface OfferTerms {
   sellOn: number;
   /** Paid once by the club to the agent. */
   agentFee: number;
+  /** Place in the squad promised to the player. */
+  squadRole: SquadRole;
 }
 
 /** A club's contract offer to one of the agent's clients. */
@@ -871,7 +877,8 @@ export interface ContractOffer extends OfferTerms {
   fee: number;
   /** What the player is worth in this club's league. */
   value: number;
-  squadRole: SquadRole;
+  /** Place the club had in mind, whatever is agreed later. */
+  naturalRole: SquadRole;
   status: ContractOfferStatus;
   /** Hidden: the most the whole package may cost the club per year. */
   maxCost: number;
@@ -1090,6 +1097,8 @@ export interface AgentState {
   /** Country and city of the first office. */
   country: string;
   city: string;
+  /** Name of the agency. */
+  agency: string;
   background: AgentBackground;
   /** 1-100. */
   skills: Record<AgentSkillKey, number>;

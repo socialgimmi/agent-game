@@ -6,7 +6,7 @@
 import { AGENT, DIRECTORS, SKILLS, TALKS } from '../config';
 import { roundMoney } from '../ratings';
 import { Rng } from '../rng';
-import type { ContractOffer, GameState, OfferTerms } from '../types';
+import { SQUAD_ROLES, type ContractOffer, type GameState, type OfferTerms, type SquadRole } from '../types';
 import { countAction, limitObstacle, mandateOf, practise, skillOf } from './agent';
 import { directorOf, relationOf, remember } from './directors';
 import { maxContractYears, pendingOffers } from './offers';
@@ -20,15 +20,21 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 // ---------------------------------------------------------------------------
 
 export function termsOf(o: OfferTerms): OfferTerms {
-  const { salary, years, signingBonus, bonus, clause, sellOn, agentFee } = o;
-  return { salary, years, signingBonus, bonus, clause, sellOn, agentFee };
+  const { salary, years, signingBonus, bonus, clause, sellOn, agentFee, squadRole } = o;
+  return { salary, years, signingBonus, bonus, clause, sellOn, agentFee, squadRole };
+}
+
+/** Steps between the place in the squad a club had in mind and a better one. */
+function roleSteps(natural: SquadRole, role: SquadRole): number {
+  return Math.max(0, SQUAD_ROLES.indexOf(role) - SQUAD_ROLES.indexOf(natural));
 }
 
 /** What a package costs the club per year, all included. */
-export function packageCost(p: Pick<ContractOffer, 'value'>, t: OfferTerms): number {
+export function packageCost(p: Pick<ContractOffer, 'value' | 'naturalRole'>, t: OfferTerms): number {
   const once = t.signingBonus + t.agentFee + t.sellOn * p.value * TALKS.sellOnWeight;
   const clause = t.clause > 0 ? t.salary * TALKS.clauseCost * Math.min(TALKS.clauseMaxFactor, (p.value * TALKS.clauseReference) / t.clause) : 0;
-  return t.salary + t.bonus * TALKS.bonusWeight + once / Math.max(1, t.years) + clause;
+  const role = t.salary * TALKS.roleCost[roleSteps(p.naturalRole, t.squadRole)];
+  return t.salary + t.bonus * TALKS.bonusWeight + once / Math.max(1, t.years) + clause + role;
 }
 
 /** Lowest release clause a club discusses. */
@@ -40,7 +46,8 @@ export function minClause(p: Pick<ContractOffer, 'value'>): number {
 export function termsProblem(state: GameState, o: ContractOffer, t: OfferTerms): string | null {
   const p = state.players[o.playerId];
   const longest = maxContractYears(state, p);
-  if (!Object.values(t).every((x) => Number.isFinite(x) && x >= 0)) return 'Controlla le cifre: mancano o sono negative.';
+  const { squadRole, ...figures } = t;
+  if (!Object.values(figures).every((x) => Number.isFinite(x) && x >= 0)) return 'Controlla le cifre: mancano o sono negative.';
   if (t.salary <= 0) return 'Indica uno stipendio.';
   if (!Number.isInteger(t.years) || t.years < 1 || t.years > longest) return `Durata possibile: da 1 a ${longest} stagioni.`;
   if (t.signingBonus > t.salary * TALKS.signingMax) return 'Il premio alla firma non può superare lo stipendio di un anno.';
@@ -48,6 +55,7 @@ export function termsProblem(state: GameState, o: ContractOffer, t: OfferTerms):
   if (t.agentFee > t.salary * TALKS.agentFeeMax) return `Il tuo compenso non può superare il ${TALKS.agentFeeMax * 100}% dello stipendio.`;
   if (t.sellOn > TALKS.sellOnMax) return `La quota sulla rivendita arriva al massimo al ${TALKS.sellOnMax * 100}%.`;
   if ((t.agentFee > 0 || t.sellOn > 0) && !((mandateOf(state, p.id)?.commission ?? 0) > 0)) return 'Con un minorenne non puoi ricevere compensi.';
+  if (SQUAD_ROLES.indexOf(squadRole) < SQUAD_ROLES.indexOf(o.naturalRole)) return `Il club pensa già a lui come ${o.naturalRole}.`;
   if (t.clause > 0 && t.clause < minClause(o)) return 'La clausola rescissoria è troppo bassa: il club non la discute.';
   return null;
 }
@@ -63,6 +71,7 @@ function blend(from: OfferTerms, to: OfferTerms, f: number): OfferTerms {
     clause: f >= 0.5 ? to.clause : from.clause,
     sellOn: Math.round((from.sellOn + (to.sellOn - from.sellOn) * f) * 200) / 200,
     agentFee: mix(from.agentFee, to.agentFee),
+    squadRole: f >= 0.5 ? to.squadRole : from.squadRole,
   };
 }
 
@@ -109,13 +118,14 @@ function withdraw(o: ContractOffer, text: string): { result: 'withdrawn'; messag
 
 const euro = (x: number) => `${Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} €`;
 
-export function describeTerms(t: OfferTerms): string {
+export function describeTerms(t: OfferTerms, natural: SquadRole = t.squadRole): string {
   const parts = [`${euro(t.salary)} l’anno`, `${t.years} ${t.years === 1 ? 'stagione' : 'stagioni'}`];
   if (t.signingBonus > 0) parts.push(`${euro(t.signingBonus)} alla firma`);
   if (t.bonus > 0) parts.push(`${euro(t.bonus)} di bonus presenze`);
   if (t.clause > 0) parts.push(`clausola da ${euro(t.clause)}`);
   if (t.sellOn > 0) parts.push(`${(t.sellOn * 100).toString().replace('.', ',')}% sulla rivendita`);
   if (t.agentFee > 0) parts.push(`${euro(t.agentFee)} per te`);
+  if (t.squadRole !== natural) parts.push(`un posto da ${t.squadRole}`);
   return parts.join(', ');
 }
 
@@ -137,7 +147,7 @@ export function requestTerms(state: GameState, offerId: number, terms: OfferTerm
   const cost = packageCost(o, t);
   o.rounds++;
   practise(state, 'negotiation', SKILLS.practice.request);
-  say(o, 'agent', `${ultimatum ? 'Ultima parola: ' : ''}${describeTerms(t)}.`);
+  say(o, 'agent', `${ultimatum ? 'Ultima parola: ' : ''}${describeTerms(t, o.naturalRole)}.`);
   const limit = ultimatum ? o.tolerance + (o.maxCost - o.tolerance) * style.concession : o.tolerance;
   if (cost <= limit) {
     Object.assign(o, t);

@@ -1,14 +1,20 @@
-import { Check } from 'lucide-react';
+import { Check, Pencil } from 'lucide-react';
+import { useState } from 'react';
 import { AGENT, FEDERATION, LICENCES, OFFICES, STAFF } from '../../engine/config';
-import { clientCapacity, worksIn } from '../../engine/agent/agent';
+import { clientCapacity, clientsOf, renameAgency, worksIn } from '../../engine/agent/agent';
 import { assignScout, dismiss, examChance, examObstacle, hire, hireObstacle, moveOffice, officeObstacle, staffCandidates, takeExam, weeklyCosts } from '../../engine/agent/agency';
 import { appeal, appealChance, appealObstacle, suspensionObstacle } from '../../engine/agent/federation';
+import { hasOtherAgent } from '../../engine/agent/rivals';
+import { ageOf } from '../../engine/ratings';
 import { activeLeagues } from '../../engine/league/game';
-import { STAFF_ROLES, type StaffRole } from '../../engine/types';
+import { STAFF_ROLES, type Player, type StaffRole } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { act } from '../components/act';
+import { LevelCell, levelOf, PotentialCell, potentialOf } from '../components/Badges';
+import { PlayerCell, PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Stat } from '../components/Page';
-import { euro, LEVEL_LABEL, percent, ratingClass, regionName, weekLabel } from '../format';
+import { SortableTable } from '../components/SortableTable';
+import { euro, LEVEL_LABEL, money, percent, ratingClass, regionName, weekLabel } from '../format';
 
 const OFFICE: Record<(typeof OFFICES)[number]['id'], string> = { casa: 'Casa tua', condiviso: 'Scrivania condivisa', ufficio: 'Ufficio', sede: 'Sede in centro', palazzo: 'Palazzo dell’agenzia' };
 const LICENCE: Record<(typeof LICENCES)[number]['id'], string> = { provvisoria: 'Provvisoria', nazionale: 'Nazionale', internazionale: 'Internazionale' };
@@ -243,13 +249,97 @@ function StaffCard() {
   );
 }
 
+function NameEditor() {
+  const { agency } = useGame().agent;
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null) {
+    return (
+      <button onClick={() => setDraft(agency)} data-testid="rename">
+        <Pencil size={14} /> Cambia nome
+      </button>
+    );
+  }
+  const save = async () => {
+    await act((g) => renameAgency(g, draft));
+    setDraft(null);
+  };
+  return (
+    <form className="row" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) void save(); }}>
+      <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={AGENT.agencyNameMax} aria-label="Nome dell’agenzia" data-testid="rename-input" />
+      <button type="submit" className="btn-primary" disabled={!draft.trim()} data-testid="rename-save">Salva</button>
+      <button type="button" onClick={() => setDraft(null)}>Annulla</button>
+    </form>
+  );
+}
+
+/** What the clients are worth, one by one, and what they bring to the agency. */
+function ValueCard() {
+  const game = useGame();
+  const a = game.agent;
+  const season = game.meta.season;
+  const clients = clientsOf(game);
+  const total = clients.reduce((n, p) => n + p.value, 0);
+  const best = [...clients].sort((x, y) => y.value - x.value)[0];
+  const others = new Map<number, number>();
+  for (const p of Object.values(game.players)) if (!p.retired && hasOtherAgent(p)) others.set(p.agentId!, (others.get(p.agentId!) ?? 0) + p.value);
+  const rank = [...others.values()].filter((v) => v > total).length + 1;
+  const share = (p: Player) => a.sellOns.filter((x) => x.playerId === p.id).reduce((n, x) => n + x.share, 0);
+  const yearly = (p: Player) => a.deals.filter((d) => d.playerId === p.id).reduce((n, d) => n + d.salary * d.commission, 0);
+  const former = a.sellOns.filter((x) => !clients.some((p) => p.id === x.playerId) && game.players[x.playerId]);
+  return (
+    <Card title="Valore degli assistiti" flush>
+      <div className="grid grid-4" style={{ padding: '0 18px 14px' }} data-testid="agency-value">
+        <Stat label="Valore totale" value={money(total)} />
+        <Stat label="Valore medio" value={clients.length === 0 ? '–' : money(total / clients.length)} />
+        <Stat label="Il più prezioso" value={best ? `${best.lastName} · ${money(best.value)}` : '–'} />
+        <Stat label="Tra le agenzie, per valore" value={`${rank}º su ${a.rivals.length + 1}`} />
+      </div>
+      {clients.length === 0 ? (
+        <div className="empty">Non rappresenti ancora nessuno.</div>
+      ) : (
+        <SortableTable
+          rows={clients}
+          rowKey={(p) => p.id}
+          testId="client-values"
+          defaultSort={{ key: 'value', desc: true }}
+          columns={[
+            { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} sub={<span>{ageOf(p, season)} anni</span>} /> },
+            { key: 'team', label: 'Squadra', sort: (p) => (p.teamId === null ? '' : game.teams[p.teamId].name), render: (p) => (p.teamId === null ? <span className="badge">Senza squadra</span> : <TeamLink team={game.teams[p.teamId]} size={18} />) },
+            { key: 'ovr', label: 'Livello', numeric: true, sort: (p) => levelOf(game, p), render: (p) => <LevelCell game={game} p={p} /> },
+            { key: 'pot', label: 'Potenziale', title: 'Stima', numeric: true, sort: (p) => potentialOf(game, p), render: (p) => <PotentialCell game={game} p={p} /> },
+            { key: 'value', label: 'Valore', numeric: true, sort: (p) => p.value, render: (p) => <b>{money(p.value)}</b> },
+            { key: 'part', label: 'Sul totale', numeric: true, sort: (p) => p.value, render: (p) => (total > 0 ? `${Math.round((p.value / total) * 100)}%` : '–') },
+            { key: 'salary', label: 'Stipendio', title: 'All’anno', numeric: true, sort: (p) => (p.teamId === null ? 0 : p.contract.salary), render: (p) => (p.teamId === null ? '–' : money(p.contract.salary)) },
+            { key: 'yearly', label: 'Per te all’anno', title: 'Commissione sul contratto trattato da te', numeric: true, sort: yearly, render: (p) => (yearly(p) > 0 ? euro(yearly(p)) : '–') },
+            { key: 'resale', label: 'Quota rivendita', title: 'Quanto incassi, al valore attuale, se il club lo vende', numeric: true, sort: (p) => share(p) * p.value, render: (p) => (share(p) > 0 ? <span className="nowrap">{percent(share(p))}<div className="tiny muted">≈ {euro(share(p) * p.value)}</div></span> : '–') },
+          ]}
+        />
+      )}
+      {former.length > 0 && (
+        <p className="muted small" style={{ padding: '10px 18px 0' }}>
+          Hai ancora una quota sulla rivendita di ex assistiti:{' '}
+          {former.map((x, i) => (
+            <span key={`${x.playerId}-${x.clubId}`}>
+              {i > 0 && ', '}
+              <PlayerLink player={game.players[x.playerId]} /> ({percent(x.share)})
+            </span>
+          ))}
+          .
+        </p>
+      )}
+    </Card>
+  );
+}
+
 export function AgencyPage() {
   const game = useGame();
   const a = game.agent;
   const costs = weeklyCosts(a);
   return (
     <>
-      <PageHead eyebrow="Agenzia" title="La tua agenzia" />
+      <PageHead eyebrow="La tua agenzia" title={a.agency}>
+        <NameEditor />
+      </PageHead>
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
         <Stat label="Sede" value={OFFICE[OFFICES[a.office].id]} />
         <Stat label="Collaboratori" value={a.staff.length} />
@@ -257,6 +347,7 @@ export function AgencyPage() {
         <Stat label="Spese a settimana" value={euro(costs.total)} />
       </div>
       <div className="stack" style={{ gap: 16 }}>
+        <ValueCard />
         <LicenceCard />
         <DisciplineCard />
         <OfficeCard />

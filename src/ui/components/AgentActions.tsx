@@ -215,6 +215,8 @@ export function ClientActions({ player, small }: { player: Player; small?: boole
 export function MandateCard({ mandate }: { mandate: Mandate }) {
   const game = useGame();
   const deal = game.agent.deals.find((d) => d.playerId === mandate.playerId);
+  const player = game.players[mandate.playerId];
+  const shares = game.agent.sellOns.filter((x) => x.playerId === mandate.playerId);
   return (
     <Card title="Il tuo mandato">
       <dl className="kv">
@@ -232,6 +234,23 @@ export function MandateCard({ mandate }: { mandate: Mandate }) {
         <dd>{mandate.commission > 0 ? percent(mandate.commission) : 'nessuna (minorenne)'}</dd>
         <dt>Incassi dal contratto attuale</dt>
         <dd>{deal ? `${euro(deal.salary * deal.commission)} a stagione fino al ${seasonLabel(deal.expiresSeason)}` : 'nessuno: non lo hai trattato tu'}</dd>
+        <dt>Quota sulla rivendita</dt>
+        <dd data-testid="sell-on">
+          {shares.length === 0
+            ? 'nessuna'
+            : shares.map((x) => (
+                <div key={x.clubId}>
+                  <b>{percent(x.share)}</b> se {game.teams[x.clubId].name} lo vende
+                  <div className="tiny muted">circa {euro(player.value * x.share)} al valore attuale</div>
+                </div>
+              ))}
+        </dd>
+        {player.contract.role && !player.loan && (
+          <>
+            <dt>Posto concordato</dt>
+            <dd data-testid="agreed-role">{player.contract.role}</dd>
+          </>
+        )}
       </dl>
       {mandate.promises.length > 0 && (
         <div style={{ marginTop: 10 }}>
