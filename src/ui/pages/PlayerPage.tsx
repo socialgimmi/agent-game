@@ -1,24 +1,26 @@
-import { Star } from 'lucide-react';
+import { Eye, Star } from 'lucide-react';
 import { EURO_BY_ID, isEuroComp } from '../../engine/europe/europe';
 import { LEAGUE_BY_ID, leagueOfCompetition } from '../../engine/leagues/leagues';
 import { sumStats } from '../../engine/league/stats';
 import { ageOf, playerOvr } from '../../engine/ratings';
 import { isClient, mandateOf } from '../../engine/agent/agent';
 import { estimateAttribute } from '../../engine/agent/estimate';
-import { toggleShortlist } from '../../engine/agent/recruit';
+import { knowledgeOf, visitObstacle, visitPlayer } from '../../engine/agent/scouting';
+import { toggleShortlist, tripCost } from '../../engine/agent/recruit';
 import { ATTRIBUTE_GROUPS, OTHER_AGENT, POSITIONS, type PlayerSeasonStats } from '../../engine/types';
 import { positionRating } from '../../engine/ai/lineup';
 import { POSITION_LABEL, POSITION_NAME, positionFit } from '../../engine/positions';
 import { useGame, useGameStore } from '../../store/gameStore';
 import { FitnessBar, LevelCell, Ovr, PosBadge, PotentialCell, StatusBadges } from '../components/Badges';
 import { ApproachButton, ClientActions, MandateCard } from '../components/AgentActions';
+import { act } from '../components/act';
 import { EventCard, PersonalityCard } from '../components/People';
 import { LineChart } from '../components/Charts';
 import { Face } from '../components/Face';
 import { Flag } from '../components/Flag';
 import { TeamLink } from '../components/Links';
 import { Card } from '../components/Page';
-import { ATTRIBUTE_LABEL, money, ratingClass, regionName, seasonLabel } from '../format';
+import { ATTRIBUTE_LABEL, euro, money, ratingClass, regionName, seasonLabel } from '../format';
 import { href } from '../router';
 
 export function PlayerPage({ playerId }: { playerId: number }) {
@@ -33,6 +35,8 @@ export function PlayerPage({ playerId }: { playerId: number }) {
   const ovr = playerOvr(p);
   const team = p.teamId !== null ? game.teams[p.teamId] : null;
   const mine = isClient(p);
+  const seen = knowledgeOf(game, p.id);
+  const visit = visitObstacle(game, p);
   // Goalkeepers: their own skills first; outfield players: no goalkeeping.
   const attrGroups = p.role === 'POR' ? [...ATTRIBUTE_GROUPS.filter((g) => g.id === 'Portiere'), ...ATTRIBUTE_GROUPS.filter((g) => g.id !== 'Portiere')] : ATTRIBUTE_GROUPS.filter((g) => g.id !== 'Portiere');
   const shortlisted = game.shortlist.includes(p.id);
@@ -109,8 +113,13 @@ export function PlayerPage({ playerId }: { playerId: number }) {
         <div className="toolbar">
           {mine ? <ClientActions player={p} /> : <ApproachButton player={p} />}
           {!mine && (
+            <button disabled={!!visit} title={visit ?? 'Un giorno a seguirlo: le stime su di lui diventano più precise'} onClick={() => void act((g) => visitPlayer(g, p.id))} data-testid="visit">
+              <Eye size={15} /> Vai a vederlo ({euro(tripCost(game, p))})
+            </button>
+          )}
+          {!mine && (
             <button onClick={() => void mutate((g) => toggleShortlist(g, p.id))}>
-              <Star size={15} fill={shortlisted ? 'var(--gold)' : 'none'} color={shortlisted ? 'var(--gold)' : 'currentColor'} /> {shortlisted ? 'Osservato' : 'Osserva'}
+              <Star size={15} fill={shortlisted ? 'var(--gold)' : 'none'} color={shortlisted ? 'var(--gold)' : 'currentColor'} /> {shortlisted ? 'Tra i preferiti' : 'Aggiungi ai preferiti'}
             </button>
           )}
           <span className="row" style={{ marginLeft: 'auto' }}>
@@ -126,7 +135,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
           </div>
         ))}
       {!mine && !p.retired && (
-        <p className="muted small">I numeri di chi non è un tuo assistito sono stime: più è alto il tuo scouting, più sono precise.</p>
+        <p className="muted small">I numeri di chi non è un tuo assistito sono stime: diventano più precise con lo scouting e guardandolo dal vivo.{seen >= 0.5 && ` Lo hai osservato ${Math.max(1, Math.round(seen))} ${Math.round(seen) <= 1 ? 'volta' : 'volte'}.`}</p>
       )}
 
       <div className="grid grid-3">

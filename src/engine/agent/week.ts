@@ -6,11 +6,14 @@ import { isWindowOpen } from '../market/window';
 import { Rng } from '../rng';
 import { advanceMarketDay, finishSeason, startSeason } from '../season/offseason';
 import type { GameState, Player } from '../types';
-import { book, changeTrust, clientsOf, mandateOf, recordCash, sendMessage } from './agent';
+import { checkBankruptcy, payWeek, staffWeek, yearlyDuties } from './agency';
+import { book, changeTrust, clientsOf, mandateOf, recordCash, sendMessage, skillOf } from './agent';
 import { changeDirectors, fadeRelations } from './directors';
 import { clubWantsToKeep, gatherLoans, gatherOffers, makeOffer, pendingOffers, renewalKind, silenceReason } from './offers';
+import { checkGoals, setSeasonGoals } from './goals';
 import { changeMorale, peopleWeek } from './people';
 import { endMandate } from './recruit';
+import { forgetOldNotes, scoutingWeek, watchedMatches } from './scouting';
 import { weeklyRaise } from './talks';
 import { absoluteWeek } from './time';
 
@@ -22,7 +25,9 @@ export function agentWeek(state: GameState): void {
   const now = absoluteWeek(state);
   const rng = Rng.fromSeed(`${state.meta.seed}:agenzia:${now}`);
   a.time = AGENT.daysPerWeek;
-  book(state, 'living', -AGENT.livingPerWeek, 'Spese quotidiane');
+  payWeek(state);
+  scoutingWeek(state, Rng.fromSeed(`${state.meta.seed}:osservazioni:${now}`));
+  staffWeek(state, Rng.fromSeed(`${state.meta.seed}:collaboratori:${now}`));
 
   // 1. Offers that expired or can no longer be signed.
   for (const o of pendingOffers(state)) {
@@ -76,11 +81,11 @@ export function agentWeek(state: GameState): void {
   for (const p of clientsOf(state)) {
     const raised = weeklyRaise(state, p.id, rng);
     if (raised) sendMessage(state, { kind: 'offer', title: `${state.teams[raised.clubId].name} rilancia per ${fullName(p)}`, text: `Sa di avere concorrenza: ora offre ${raised.salary.toLocaleString('it-IT')} € l’anno.`, playerId: p.id, teamId: raised.clubId, offerId: raised.id });
-    if (loans.has(p.id) && gatherLoans(state, p, Math.round(O.searchBase + a.skills.network * O.searchPerNetwork), rng) === 0) {
+    if (loans.has(p.id) && gatherLoans(state, p, Math.round(O.searchBase + skillOf(a, 'network') * O.searchPerNetwork), rng) === 0) {
       sendMessage(state, { kind: 'client', title: `Nessun prestito per ${fullName(p)}`, text: 'Nessun club può dargli più spazio di quello che ha ora, o permettersi il suo stipendio.', playerId: p.id });
     }
     if (searched.has(p.id) || buzz.has(p.id)) {
-      const wanted = (searched.has(p.id) ? O.searchBase + a.skills.network * O.searchPerNetwork : 0) + (buzz.has(p.id) ? PEOPLE.rumour.extraClubs : 0);
+      const wanted = (searched.has(p.id) ? O.searchBase + skillOf(a, 'network') * O.searchPerNetwork : 0) + (buzz.has(p.id) ? PEOPLE.rumour.extraClubs : 0);
       const count = Math.floor(wanted) + (rng.chance(wanted % 1) ? 1 : 0);
       if (gatherOffers(state, p, count, rng) === 0) {
         sendMessage(state, { kind: 'client', title: `Nessuna offerta per ${fullName(p)}`, text: silenceReason(state, p), playerId: p.id });
@@ -95,6 +100,9 @@ export function agentWeek(state: GameState): void {
   // 5. Housekeeping.
   a.offers = a.offers.filter((o) => o.status === 'pending' || now - o.week <= CALENDAR.weeksPerYear);
   for (const id of Object.keys(a.refusals)) if (a.refusals[Number(id)] <= now) delete a.refusals[Number(id)];
+  if (a.goals.length === 0) setSeasonGoals(state);
+  checkGoals(state);
+  checkBankruptcy(state);
   recordCash(state);
 }
 
@@ -162,6 +170,9 @@ export function agentNewSeason(state: GameState): void {
   if (total > 0) sendMessage(state, { kind: 'money', title: 'Commissioni della nuova stagione', text: `I club hanno pagato le rate annuali dei contratti in corso: ${total.toLocaleString('it-IT')} €.` });
   const ending = a.mandates.filter((m) => m.expiresSeason === season).length;
   if (ending > 0) sendMessage(state, { kind: 'mandate', title: `${ending} ${ending === 1 ? 'mandato' : 'mandati'} in scadenza a giugno`, text: 'Rinnovali durante la stagione dalla pagina dei tuoi assistiti, altrimenti li perderai.' });
+  yearlyDuties(state);
+  forgetOldNotes(state);
+  setSeasonGoals(state);
   a.ledger = a.ledger.filter((e) => e.season >= season - 1);
 }
 
@@ -180,6 +191,8 @@ export interface WeekReport {
  * closed and the first summer week of the next one begins.
  */
 export function advanceWeek(state: GameState): WeekReport {
+  // After a bankruptcy time stops.
+  if (state.agent.over) return { season: state.meta.season, week: state.meta.week, seasonEnded: false, messages: 0 };
   const firstNew = state.agent.nextId;
   let seasonEnded = false;
   if (state.meta.phase === 'offseason') {
@@ -189,7 +202,12 @@ export function advanceWeek(state: GameState): WeekReport {
   } else {
     // Week summerWeeks + N hosts matchday N and the midweek games after it.
     const matchday = state.meta.week - CALENDAR.summerWeeks;
-    for (let d = nextDay(state); d !== null && Math.floor(d) <= matchday; d = nextDay(state)) playDay(state);
+    for (let d = nextDay(state); d !== null && Math.floor(d) <= matchday; d = nextDay(state)) {
+      playDay(state);
+      watchedMatches(state);
+    }
+    // Postponed or cancelled: nothing seen.
+    state.agent.watching = [];
     if (state.meta.week < CALENDAR.weeksPerYear) state.meta.week++;
     else {
       finishSeason(state);

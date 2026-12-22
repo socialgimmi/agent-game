@@ -1,13 +1,16 @@
 import { ArrowRight, Info } from 'lucide-react';
-import { AGENT } from '../../engine/config';
-import { agentLevel, agentName, clientCapacity, clientsOf, levelIndex, mandateOf, seasonAccounts } from '../../engine/agent/agent';
+import { AGENT, SCOUTING } from '../../engine/config';
+import { agentLevel, agentName, clientCapacity, clientsOf, levelIndex, mandateOf, reputationLevel, seasonAccounts } from '../../engine/agent/agent';
+import { weeklyCosts } from '../../engine/agent/agency';
 import { pendingOffers, renewalKind } from '../../engine/agent/offers';
+import { absoluteWeek } from '../../engine/agent/time';
 import { nextDay } from '../../engine/league/round';
 import { windowStatus } from '../../engine/market/window';
 import { useGame } from '../../store/gameStore';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { LevelCell } from '../components/Badges';
 import { EventCard } from '../components/People';
+import { SeasonGoals } from '../components/Goals';
 import { FixtureRow } from '../components/FixtureRow';
 import { PlayerCell } from '../components/Links';
 import { Card, Stat } from '../components/Page';
@@ -31,6 +34,8 @@ export function Dashboard() {
   const day = nextDay(game);
   const coming = matches.filter((f) => !f.result && day !== null && Math.floor(f.day) === Math.floor(day)).slice(0, 8);
 
+  const heldBack = reputationLevel(a.reputation) > levelIndex(a);
+
   // What needs the agent's attention, most urgent first.
   const todo: { key: string; text: string; to: string }[] = [];
   if (offers.length) todo.push({ key: 'offers', text: offers.length === 1 ? 'Un’offerta aspetta la tua risposta' : `${offers.length} offerte aspettano la tua risposta`, to: '/trattative' });
@@ -39,6 +44,9 @@ export function Dashboard() {
     else if (renewalKind(game, p) && !offers.some((o) => o.playerId === p.id)) todo.push({ key: `contract${p.id}`, text: `Il contratto di ${fullName(p)} scade a giugno`, to: `/giocatore/${p.id}` });
     if (mandateOf(game, p.id)!.expiresSeason <= season && week > 26) todo.push({ key: `mandate${p.id}`, text: `Il tuo mandato con ${fullName(p)} scade a giugno`, to: `/giocatore/${p.id}` });
   }
+  if (a.cash < 0) todo.unshift({ key: 'red', text: 'Il conto è in rosso: rischi il fallimento', to: '/finanze' });
+  if (heldBack) todo.push({ key: 'licence', text: 'Per salire di livello ti serve una licenza più alta', to: '/agenzia' });
+  if (SCOUTING.tournament.weeks.includes(week) && a.lastTournament !== absoluteWeek(game)) todo.push({ key: 'cup', text: 'Questa settimana c’è un torneo giovanile', to: '/scouting' });
   if (clients.length < clientCapacity(a)) todo.push({ key: 'recruit', text: clients.length === 0 ? 'Trova il tuo primo assistito' : `Puoi seguire altri ${clientCapacity(a) - clients.length} giocatori`, to: '/talenti' });
 
   return (
@@ -51,7 +59,7 @@ export function Dashboard() {
           </div>
           <h1>{agentName(a)}</h1>
           <div className="hero-sub">
-            {next ? `Reputazione ${Math.round(a.reputation)}: a ${next.reputation} diventi ${LEVEL_LABEL[next.id].toLowerCase()}` : `Reputazione ${Math.round(a.reputation)}: sei al livello più alto`}
+            {heldBack ? `Reputazione ${Math.round(a.reputation)}: ti serve una licenza più alta per salire di livello` : next ? `Reputazione ${Math.round(a.reputation)}: a ${next.reputation} diventi ${LEVEL_LABEL[next.id].toLowerCase()}` : `Reputazione ${Math.round(a.reputation)}: sei al livello più alto`}
           </div>
         </div>
         <div className="hero-stats">
@@ -109,6 +117,8 @@ export function Dashboard() {
         </Card>
         <Card title="Conti della stagione" action={<a href={href('/finanze')}>Dettagli</a>}>
           <dl className="kv">
+            <dt>Spese fisse a settimana</dt>
+            <dd>{euro(weeklyCosts(a).total)}</dd>
             <dt>Entrate</dt>
             <dd>{euro(accounts.income)}</dd>
             <dt>Uscite</dt>
@@ -116,6 +126,8 @@ export function Dashboard() {
             <dt>Risultato</dt>
             <dd className={accounts.income >= accounts.expenses ? 't-good' : 't-bad'}>{signedMoney(accounts.income - accounts.expenses)}</dd>
           </dl>
+          <h2 style={{ margin: '14px 0 8px' }}>Obiettivi della stagione</h2>
+          <SeasonGoals />
         </Card>
       </div>
       <div className="grid grid-2" style={{ marginTop: 16 }}>

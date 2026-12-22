@@ -264,7 +264,7 @@ async function reloadIfStale(): Promise<boolean> {
 /** Plays weeks (one transaction each) until `stop` says so. */
 async function advance(stop: (r: WeekReport, windowOpened: boolean) => boolean): Promise<WeekReport | null> {
   const { get, set } = storeApi();
-  if (!get().game || get().busy) return null;
+  if (!get().game || get().busy || get().game?.agent.over) return null;
   try {
     for (;;) {
       const g = get().game!;
@@ -277,7 +277,7 @@ async function advance(stop: (r: WeekReport, windowOpened: boolean) => boolean):
         const report = advanceWeek(game);
         return { report, opened: !before && isWindowOpen(game) };
       });
-      if (stop(report, opened)) return report;
+      if (stop(report, opened) || get().game?.agent.over) return report;
     }
   } finally {
     set({ busy: null });

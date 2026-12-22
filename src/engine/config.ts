@@ -7,7 +7,7 @@
  * `npm test`: the statistical test checks that results stay realistic.
  */
 
-import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, FormationId, Position, Role } from './types';
+import type { AgentBackground, AgentSkillKey, MilestoneId, SeasonGoalKind, StaffRole, AttributeKey, CoachStyle, FormationId, Position, Role } from './types';
 
 // ---------------------------------------------------------------------------
 // League and world generation
@@ -995,10 +995,10 @@ export const AGENT = {
    */
   levels: [
     { id: 'esordiente', reputation: 0, maxOvr: 54, clients: 6, maxClubReputation: 34, abroad: false },
-    { id: 'locale', reputation: 15, maxOvr: 60, clients: 9, maxClubReputation: 50, abroad: false },
-    { id: 'nazionale', reputation: 35, maxOvr: 68, clients: 13, maxClubReputation: 72, abroad: true },
-    { id: 'internazionale', reputation: 60, maxOvr: 77, clients: 18, maxClubReputation: 88, abroad: true },
-    { id: 'super', reputation: 82, maxOvr: 99, clients: 25, maxClubReputation: 100, abroad: true },
+    { id: 'locale', reputation: 15, maxOvr: 60, clients: 8, maxClubReputation: 50, abroad: false },
+    { id: 'nazionale', reputation: 35, maxOvr: 68, clients: 10, maxClubReputation: 72, abroad: true },
+    { id: 'internazionale', reputation: 60, maxOvr: 77, clients: 13, maxClubReputation: 88, abroad: true },
+    { id: 'super', reputation: 82, maxOvr: 99, clients: 16, maxClubReputation: 100, abroad: true },
   ],
 
   // --- Time and money -------------------------------------------------------
@@ -1273,4 +1273,156 @@ export const PEOPLE = {
   },
   /** Below this trust the agent is warned that the client may leave. */
   warnTrust: 25,
+};
+
+/** Strength, reputation, economic weight and share of home players of each league (see LeagueDef). */
+export const LEAGUE_NUMBERS: Record<string, { strength: [number, number]; reputation: [number, number]; econ: number; homeShare: number }> = {
+  it1: { strength: [65, 79], reputation: [62, 92], econ: 1, homeShare: 0.55 },
+  it2: { strength: [60, 69], reputation: [44, 62], econ: 0.35, homeShare: 0.7 },
+  it3: { strength: [54, 62], reputation: [25, 44], econ: 0.12, homeShare: 0.85 },
+  it4: { strength: [47, 55], reputation: [14, 27], econ: 0.045, homeShare: 0.9 },
+  it5: { strength: [41, 48], reputation: [8, 16], econ: 0.02, homeShare: 0.94 },
+  en1: { strength: [70, 83], reputation: [74, 97], econ: 1.9, homeShare: 0.38 },
+  en2: { strength: [63, 71], reputation: [52, 74], econ: 0.55, homeShare: 0.55 },
+  en3: { strength: [59, 66], reputation: [36, 55], econ: 0.22, homeShare: 0.7 },
+  en4: { strength: [52, 59], reputation: [22, 38], econ: 0.09, homeShare: 0.8 },
+  fr1: { strength: [63, 79], reputation: [58, 92], econ: 0.8, homeShare: 0.55 },
+  fr2: { strength: [59, 66], reputation: [38, 56], econ: 0.25, homeShare: 0.7 },
+  fr3: { strength: [51, 59], reputation: [20, 38], econ: 0.08, homeShare: 0.82 },
+  de1: { strength: [66, 81], reputation: [62, 95], econ: 1.1, homeShare: 0.5 },
+  de2: { strength: [61, 69], reputation: [46, 62], econ: 0.4, homeShare: 0.65 },
+  de3: { strength: [53, 61], reputation: [24, 44], econ: 0.12, homeShare: 0.8 },
+  es1: { strength: [66, 82], reputation: [62, 96], econ: 1.15, homeShare: 0.6 },
+  es2: { strength: [60, 68], reputation: [42, 60], econ: 0.32, homeShare: 0.75 },
+  es3: { strength: [51, 60], reputation: [20, 42], econ: 0.08, homeShare: 0.88 },
+  hr1: { strength: [57, 69], reputation: [32, 66], econ: 0.15, homeShare: 0.7 },
+  gr1: { strength: [59, 71], reputation: [40, 72], econ: 0.22, homeShare: 0.5 },
+  nl1: { strength: [61, 75], reputation: [44, 80], econ: 0.4, homeShare: 0.55 },
+  pt1: { strength: [59, 76], reputation: [40, 86], econ: 0.35, homeShare: 0.45 },
+  tr1: { strength: [61, 75], reputation: [44, 82], econ: 0.45, homeShare: 0.55 },
+};
+
+/** Skills grow with use and courses. */
+export const SKILLS = {
+  /** Practice needed for the next point: fixed part and part per point already owned. */
+  need: { base: 6, perPoint: 0.3 },
+  /** Practice from each activity. */
+  practice: { request: 1, sign: 1, meeting: 1, event: 1, search: 1, rumour: 1, minor: 2, watch: 1, match: 1, tournament: 2, exam: 3 },
+  /** Courses: points gained, days, cost (grows with the skill), weeks between two courses. */
+  course: { points: 2, days: 2, cost: 350, growth: 0.035, cooldownWeeks: 6 },
+};
+
+/** Watching players: every observation narrows the estimates. */
+export const SCOUTING = {
+  /** Error left after n observations: 1 / (1 + factor × n), never below `floor`. */
+  ovrFactor: 0.45,
+  potentialFactor: 0.25,
+  floor: 0.2,
+  /** Part of the knowledge kept after a year. */
+  yearlyMemory: 0.6,
+  /** Observations given by a match (starters), a visit to one player, a tournament, a scout's report. */
+  points: { match: 1, visit: 2, tournament: 1, scout: 1 },
+  days: { match: 1, visit: 1, tournament: 2 },
+  /** Weeks of the youth tournaments, players seen, age, cost of taking part (× abroad factor). */
+  tournament: { weeks: [4, 12, 20, 29, 38, 47], players: 14, maxAge: 19, cost: 150 },
+  /** Extra chance at the first meeting with a player already watched. */
+  approachBonus: 0.05,
+  /** Players watched by a scout every week (per point of skill) and weeks between two reports. */
+  scoutPerSkill: 0.08,
+  scoutMaxAge: 27,
+  reportWeeks: 6,
+  /** Below this the memory of a player is lost. */
+  forget: 0.25,
+};
+
+/** Offices: setup cost, weekly rent, places for the staff, extra clients, effect on the first meeting. */
+export const OFFICES = [
+  { id: 'casa', setup: 0, rent: 0, staff: 0, clients: 0, approach: 0 },
+  { id: 'condiviso', setup: 1_500, rent: 70, staff: 1, clients: 1, approach: 0.02 },
+  { id: 'ufficio', setup: 9_000, rent: 320, staff: 3, clients: 2, approach: 0.04 },
+  { id: 'sede', setup: 60_000, rent: 1_600, staff: 6, clients: 4, approach: 0.06 },
+  { id: 'palazzo', setup: 600_000, rent: 9_000, staff: 9, clients: 6, approach: 0.08 },
+] as const;
+
+export const STAFF = {
+  /** Weekly pay: base × e^(growth × skill). */
+  salaryBase: 40,
+  salaryGrowth: 0.045,
+  /** Weeks of pay owed to whoever is dismissed. */
+  severanceWeeks: 4,
+  /** New candidates every these weeks, how many per role, and how good (grows with the agent's reputation). */
+  candidateWeeks: 6,
+  candidates: 2,
+  candidateSkill: { base: 28, perReputation: 0.5, spread: 9 },
+  maxScouts: 3,
+  /** Extra clients the agency can follow for each person employed. */
+  clientsPerPerson: 1,
+  /** Part of the person's skill added to the agent's own ones. */
+  skillShare: { avvocato: { legal: 0.5, negotiation: 0.15 }, stampa: { network: 0.25, marketing: 0.4 } } as Partial<Record<StaffRole, Partial<Record<AgentSkillKey, number>>>>,
+  /** Fitness coach: weekly chance (per point) to shorten an injury by a match, and extra growth of young clients. */
+  injuryChance: 0.006,
+  growth: 0.003,
+  /** Mental coach: weekly morale per point, and fewer personal problems. */
+  morale: 0.012,
+  personal: 0.008,
+  /** Accountant: part of the taxes saved per point. */
+  taxSaving: 0.003,
+};
+
+/**
+ * Licences of the federation: highest career level (index of AGENT.levels)
+ * they allow, work abroad, minors that can be represented, yearly fee; exam:
+ * reputation needed, cost, days and chance.
+ */
+export const LICENCES = [
+  { id: 'provvisoria', maxLevel: 1, abroad: false, minors: 2, fee: 150, reputation: 0, cost: 0 },
+  { id: 'nazionale', maxLevel: 2, abroad: false, minors: 5, fee: 700, reputation: 12, cost: 1_200 },
+  { id: 'internazionale', maxLevel: 4, abroad: true, minors: 99, fee: 4_000, reputation: 35, cost: 8_000 },
+] as const;
+export const EXAM = { days: 2, base: 0.35, perLegal: 0.01, harder: 0.15, min: 0.1, max: 0.95, cooldownWeeks: 8 };
+
+/** Reputation in a foreign country where the agent is not known yet, as a share of his general one. */
+export const FOREIGN_REPUTATION = 0.6;
+
+/** Money: taxes on the season's profit, bank loans, bankruptcy. */
+export const MONEY = {
+  taxBrackets: [
+    { upTo: 15_000, rate: 0.15 },
+    { upTo: 50_000, rate: 0.25 },
+    { upTo: 250_000, rate: 0.33 },
+    { upTo: Infinity, rate: 0.42 },
+  ],
+  /** Largest bank loan by career level, yearly interest, length in weeks. */
+  loanMax: [4_000, 15_000, 80_000, 500_000, 3_000_000],
+  loanRate: 0.1,
+  loanWeeks: [52, 104],
+  /** Weeks in the red before bankruptcy, and when the bank warns. */
+  redWeeks: 10,
+  redWarnings: [1, 5, 9],
+};
+
+/** Goals: three for each season (by career level), and career milestones. */
+export const GOALS = {
+  perSeason: 3,
+  season: {
+    contratti: [4, 7, 10, 13, 16],
+    assistiti: [4, 7, 10, 14, 18],
+    incassi: [6_000, 35_000, 200_000, 1_200_000, 6_000_000],
+    osservati: [90, 180, 300, 500, 800],
+    reputazione: [6, 6, 6, 5, 3],
+  } as Record<SeasonGoalKind, number[]>,
+  /** Reputation for each goal reached. */
+  seasonReward: 0.8,
+  milestones: [
+    { id: 'primoContratto', reward: 0.3 },
+    { id: 'cinqueAssistiti', reward: 0.5 },
+    { id: 'licenzaNazionale', reward: 0.5 },
+    { id: 'primoUfficio', reward: 0.5 },
+    { id: 'conto100k', reward: 1 },
+    { id: 'massimaSerie', reward: 1.5 },
+    { id: 'nazionale', reward: 2 },
+    { id: 'internazionale', reward: 1 },
+    { id: 'conto1m', reward: 2 },
+    { id: 'superAgente', reward: 0 },
+  ] as { id: MilestoneId; reward: number }[],
 };

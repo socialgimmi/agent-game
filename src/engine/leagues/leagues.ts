@@ -2,9 +2,11 @@
  * League definitions and promotion/relegation rules.
  *
  * League names are generic descriptions of the divisions; change them here if
- * needed. Every number that shapes a league (strength, reputation, economy)
- * lives in this file, next to the rules.
+ * needed. The numbers that balance them (strength, reputation, economy) are in
+ * LEAGUE_NUMBERS, in config.ts.
  */
+
+import { LEAGUE_NUMBERS } from '../config';
 
 export interface LeagueDef {
   id: string;
@@ -39,31 +41,33 @@ export interface LeagueDef {
   homeShare: number;
 }
 
-export const LEAGUES: readonly LeagueDef[] = [
-  { id: 'it1', name: 'Serie A', short: 'ITA 1', country: 'it', level: 1, teams: 20, groups: 1, cycles: 2, strength: [65, 79], reputation: [62, 92], econ: 1, homeShare: 0.55 },
-  { id: 'it2', name: 'Serie B', short: 'ITA 2', country: 'it', level: 2, teams: 20, groups: 1, cycles: 2, strength: [60, 69], reputation: [44, 62], econ: 0.35, homeShare: 0.7 },
-  { id: 'it3', name: 'Serie C', short: 'ITA 3', country: 'it', level: 3, teams: 20, groups: 3, cycles: 2, strength: [54, 62], reputation: [25, 44], econ: 0.12, homeShare: 0.85 },
-  { id: 'it4', name: 'Serie D', short: 'ITA 4', country: 'it', level: 4, teams: 18, groups: 4, cycles: 2, strength: [47, 55], reputation: [14, 27], econ: 0.045, homeShare: 0.9 },
-  { id: 'it5', name: 'Eccellenza', short: 'ITA 5', country: 'it', level: 5, teams: 16, groups: 4, cycles: 2, strength: [41, 48], reputation: [8, 16], econ: 0.02, homeShare: 0.94 },
-  { id: 'en1', name: 'Premier Division', short: 'ENG 1', country: 'en', level: 1, teams: 20, groups: 1, cycles: 2, strength: [70, 83], reputation: [74, 97], econ: 1.9, homeShare: 0.38 },
-  { id: 'en2', name: 'Championship', short: 'ENG 2', country: 'en', level: 2, teams: 24, groups: 1, cycles: 2, strength: [63, 71], reputation: [52, 74], econ: 0.55, homeShare: 0.55 },
-  { id: 'en3', name: 'League One', short: 'ENG 3', country: 'en', level: 3, teams: 24, groups: 1, cycles: 2, strength: [59, 66], reputation: [36, 55], econ: 0.22, homeShare: 0.7 },
-  { id: 'en4', name: 'League Two', short: 'ENG 4', country: 'en', level: 4, teams: 24, groups: 1, cycles: 2, strength: [52, 59], reputation: [22, 38], econ: 0.09, homeShare: 0.8 },
-  { id: 'fr1', name: 'Division 1', short: 'FRA 1', country: 'fr', level: 1, teams: 18, groups: 1, cycles: 2, strength: [63, 79], reputation: [58, 92], econ: 0.8, homeShare: 0.55 },
-  { id: 'fr2', name: 'Division 2', short: 'FRA 2', country: 'fr', level: 2, teams: 18, groups: 1, cycles: 2, strength: [59, 66], reputation: [38, 56], econ: 0.25, homeShare: 0.7 },
-  { id: 'fr3', name: 'Division 3', short: 'FRA 3', country: 'fr', level: 3, teams: 18, groups: 1, cycles: 2, strength: [51, 59], reputation: [20, 38], econ: 0.08, homeShare: 0.82 },
-  { id: 'de1', name: 'Bundesliga', short: 'GER 1', country: 'de', level: 1, teams: 18, groups: 1, cycles: 2, strength: [66, 81], reputation: [62, 95], econ: 1.1, homeShare: 0.5 },
-  { id: 'de2', name: '2. Bundesliga', short: 'GER 2', country: 'de', level: 2, teams: 18, groups: 1, cycles: 2, strength: [61, 69], reputation: [46, 62], econ: 0.4, homeShare: 0.65 },
-  { id: 'de3', name: '3. Liga', short: 'GER 3', country: 'de', level: 3, teams: 20, groups: 1, cycles: 2, strength: [53, 61], reputation: [24, 44], econ: 0.12, homeShare: 0.8 },
-  { id: 'es1', name: 'Primera División', short: 'ESP 1', country: 'es', level: 1, teams: 20, groups: 1, cycles: 2, strength: [66, 82], reputation: [62, 96], econ: 1.15, homeShare: 0.6 },
-  { id: 'es2', name: 'Segunda División', short: 'ESP 2', country: 'es', level: 2, teams: 22, groups: 1, cycles: 2, strength: [60, 68], reputation: [42, 60], econ: 0.32, homeShare: 0.75 },
-  { id: 'es3', name: 'Tercera División', short: 'ESP 3', country: 'es', level: 3, teams: 20, groups: 2, cycles: 2, strength: [51, 60], reputation: [20, 42], econ: 0.08, homeShare: 0.88 },
-  { id: 'hr1', name: 'Prva Liga', short: 'CRO 1', country: 'hr', level: 1, teams: 10, groups: 1, cycles: 4, strength: [57, 69], reputation: [32, 66], econ: 0.15, homeShare: 0.7 },
-  { id: 'gr1', name: 'Super League', short: 'GRE 1', country: 'gr', level: 1, teams: 14, groups: 1, cycles: 2, strength: [59, 71], reputation: [40, 72], econ: 0.22, homeShare: 0.5 },
-  { id: 'nl1', name: 'Eredivisie', short: 'NED 1', country: 'nl', level: 1, teams: 18, groups: 1, cycles: 2, strength: [61, 75], reputation: [44, 80], econ: 0.4, homeShare: 0.55 },
-  { id: 'pt1', name: 'Primeira Liga', short: 'POR 1', country: 'pt', level: 1, teams: 18, groups: 1, cycles: 2, strength: [59, 76], reputation: [40, 86], econ: 0.35, homeShare: 0.45 },
-  { id: 'tr1', name: 'Süper Lig', short: 'TUR 1', country: 'tr', level: 1, teams: 18, groups: 1, cycles: 2, strength: [61, 75], reputation: [44, 82], econ: 0.45, homeShare: 0.55 },
+const FORMATS: readonly Omit<LeagueDef, 'strength' | 'reputation' | 'econ' | 'homeShare'>[] = [
+  { id: 'it1', name: 'Serie A', short: 'ITA 1', country: 'it', level: 1, teams: 20, groups: 1, cycles: 2 },
+  { id: 'it2', name: 'Serie B', short: 'ITA 2', country: 'it', level: 2, teams: 20, groups: 1, cycles: 2 },
+  { id: 'it3', name: 'Serie C', short: 'ITA 3', country: 'it', level: 3, teams: 20, groups: 3, cycles: 2 },
+  { id: 'it4', name: 'Serie D', short: 'ITA 4', country: 'it', level: 4, teams: 18, groups: 4, cycles: 2 },
+  { id: 'it5', name: 'Eccellenza', short: 'ITA 5', country: 'it', level: 5, teams: 16, groups: 4, cycles: 2 },
+  { id: 'en1', name: 'Premier Division', short: 'ENG 1', country: 'en', level: 1, teams: 20, groups: 1, cycles: 2 },
+  { id: 'en2', name: 'Championship', short: 'ENG 2', country: 'en', level: 2, teams: 24, groups: 1, cycles: 2 },
+  { id: 'en3', name: 'League One', short: 'ENG 3', country: 'en', level: 3, teams: 24, groups: 1, cycles: 2 },
+  { id: 'en4', name: 'League Two', short: 'ENG 4', country: 'en', level: 4, teams: 24, groups: 1, cycles: 2 },
+  { id: 'fr1', name: 'Division 1', short: 'FRA 1', country: 'fr', level: 1, teams: 18, groups: 1, cycles: 2 },
+  { id: 'fr2', name: 'Division 2', short: 'FRA 2', country: 'fr', level: 2, teams: 18, groups: 1, cycles: 2 },
+  { id: 'fr3', name: 'Division 3', short: 'FRA 3', country: 'fr', level: 3, teams: 18, groups: 1, cycles: 2 },
+  { id: 'de1', name: 'Bundesliga', short: 'GER 1', country: 'de', level: 1, teams: 18, groups: 1, cycles: 2 },
+  { id: 'de2', name: '2. Bundesliga', short: 'GER 2', country: 'de', level: 2, teams: 18, groups: 1, cycles: 2 },
+  { id: 'de3', name: '3. Liga', short: 'GER 3', country: 'de', level: 3, teams: 20, groups: 1, cycles: 2 },
+  { id: 'es1', name: 'Primera División', short: 'ESP 1', country: 'es', level: 1, teams: 20, groups: 1, cycles: 2 },
+  { id: 'es2', name: 'Segunda División', short: 'ESP 2', country: 'es', level: 2, teams: 22, groups: 1, cycles: 2 },
+  { id: 'es3', name: 'Tercera División', short: 'ESP 3', country: 'es', level: 3, teams: 20, groups: 2, cycles: 2 },
+  { id: 'hr1', name: 'Prva Liga', short: 'CRO 1', country: 'hr', level: 1, teams: 10, groups: 1, cycles: 4 },
+  { id: 'gr1', name: 'Super League', short: 'GRE 1', country: 'gr', level: 1, teams: 14, groups: 1, cycles: 2 },
+  { id: 'nl1', name: 'Eredivisie', short: 'NED 1', country: 'nl', level: 1, teams: 18, groups: 1, cycles: 2 },
+  { id: 'pt1', name: 'Primeira Liga', short: 'POR 1', country: 'pt', level: 1, teams: 18, groups: 1, cycles: 2 },
+  { id: 'tr1', name: 'Süper Lig', short: 'TUR 1', country: 'tr', level: 1, teams: 18, groups: 1, cycles: 2 },
 ];
+
+export const LEAGUES: readonly LeagueDef[] = FORMATS.map((l) => ({ ...l, ...LEAGUE_NUMBERS[l.id] }));
 
 export const LEAGUE_BY_ID: Record<string, LeagueDef> = Object.fromEntries(LEAGUES.map((l) => [l.id, l]));
 

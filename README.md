@@ -77,7 +77,19 @@ npm run build    # type-check + build di produzione
    rischio che il suo club scopra che vengono da te.
 7. **Reputazione**: cresce con i contratti firmati e porta da esordiente a procuratore
    locale, nazionale, internazionale e super-agente. Ogni livello apre giocatori più forti,
-   club più prestigiosi e più assistiti; dal terzo si lavora anche all'estero.
+   club più prestigiosi e più assistiti; dal terzo si lavora anche all'estero, dove conta la
+   reputazione che ti sei fatto in quel paese. Per salire serve anche la **licenza** giusta
+   (provvisoria, nazionale, internazionale): si ottiene con un esame, ha una quota annua e
+   limita il numero di minorenni.
+8. **Scouting**: guarda una partita (vedi i ventidue titolari), segui un singolo giocatore o
+   vai a un torneo giovanile (sei a stagione). Ogni osservazione costa giorni e viaggio e
+   restringe le stime; con gli anni si dimentica.
+9. **La tua agenzia**: le abilità crescono usandole e con i corsi. Una sede ti dà spazio per
+   assistiti e **collaboratori** (osservatore, avvocato, addetto stampa, preparatore, mental
+   coach, commercialista), ma affitto e stipendi si pagano ogni settimana.
+10. **Tasse, banca, fallimento**: a luglio si pagano le tasse sull'utile. La banca fa un prestito
+    alla volta. Dopo 10 settimane di fila in rosso l'agenzia fallisce e la carriera finisce.
+11. **Obiettivi**: tre per stagione e dieci traguardi di carriera, che danno reputazione.
 
 **Salvataggi**: automatico dopo ogni azione; "Salva copia" crea un altro slot, "Esporta"
 scarica un JSON che si reimporta dal menu principale. La stessa partita si può tenere
@@ -90,15 +102,15 @@ aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChan
 - [x] **Fase 2**: direttori sportivi con carattere e memoria, trattative su più voci (bonus,
       clausole, rivendita), bluff e concorrenza, prestiti, personalità, famiglia, promesse,
       eventi
-- [ ] **Fase 3**: osservazione di partite e tornei, crescita delle abilità, ufficio e staff,
+- [x] **Fase 3**: osservazione di partite e tornei, crescita delle abilità, ufficio e staff,
       reputazione per paese con effetti, licenza, obiettivi, tasse, prestiti, fallimento
 - [ ] **Fase 4**: sponsor, social e stampa, procuratori rivali, conflitti di interesse,
       sanzioni
 - [ ] **Fase 5**: tutorial, bilanciamento su molte carriere, rifinitura
 
-Per ora, quindi: le abilità non crescono, il marketing non ha effetti, la reputazione per
-paese è solo mostrata, gli altri procuratori sono anonimi e un conto in rosso impedisce di
-viaggiare ma non chiude la carriera.
+Per ora, quindi: il marketing serve solo a crescere (gli sponsor non ci sono ancora), gli altri
+procuratori sono anonimi e non rubano assistiti, la federazione controlla licenze e minorenni ma
+non dà sanzioni.
 
 ## Struttura
 
@@ -110,6 +122,9 @@ src/
     agent/             il procuratore
       agent.ts         creazione, livelli, conti, messaggi, giorni di lavoro
       recruit.ts       ricerca degli assistiti, mandati, regole sui minorenni
+      scouting.ts      partite, visite, tornei, osservatori
+      agency.ts        corsi, licenza, sede, collaboratori, tasse, prestiti, fallimento
+      goals.ts         obiettivi della stagione e traguardi
       offers.ts        club interessati, offerte, richieste, parere del giocatore, firma
       estimate.ts      stime di livello, potenziale e attributi
       week.ts          avanzamento a settimane e vita settimanale dell'agenzia
@@ -140,10 +155,11 @@ molti MB a ogni settimana).
 
 ## Bilanciamento
 
-I parametri stanno in `src/engine/config.ts`: `AGENT` per il procuratore (livelli, spese,
-commissioni, probabilità, offerte, reputazione), gli altri blocchi per il mondo. Le
-caratteristiche dei singoli campionati (peso economico, forza, regole) sono invece in
-`src/engine/leagues/leagues.ts`.
+I parametri stanno tutti in `src/engine/config.ts`: `AGENT` per il procuratore (livelli, spese,
+commissioni, probabilità, offerte, reputazione), `TALKS`, `DIRECTORS` e `PEOPLE` per trattative
+e persone, `SKILLS`, `SCOUTING`, `OFFICES`, `STAFF`, `LICENCES`, `MONEY` e `GOALS` per l'agenzia,
+`LEAGUE_NUMBERS` per forza ed economia dei campionati, gli altri blocchi per il mondo. Formato e
+regole di promozione dei campionati sono in `src/engine/leagues/leagues.ts`.
 
 ### Equilibrio su più stagioni
 

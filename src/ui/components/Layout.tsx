@@ -1,11 +1,13 @@
 import {
   BarChart3,
   Banknote,
+  Building2,
   CalendarDays,
   ClipboardList,
   Clock,
   Copy,
   Download,
+  Eye,
   FastForward,
   Globe,
   Gauge,
@@ -72,8 +74,10 @@ export function Layout({ children }: { children: ReactNode }) {
         { path: 'posta', label: 'Posta', icon: <Mail size={18} />, count: unread },
         { path: 'assistiti', label: 'I miei assistiti', icon: <Users size={18} /> },
         { path: 'talenti', label: 'Cerca talenti', icon: <Search size={18} /> },
+        { path: 'scouting', label: 'Scouting', icon: <Eye size={18} /> },
         { path: 'trattative', label: 'Trattative', icon: <Handshake size={18} />, count: offers },
         { path: 'finanze', label: 'Finanze', icon: <Banknote size={18} /> },
+        { path: 'agenzia', label: 'La tua agenzia', icon: <Building2 size={18} /> },
         { path: 'profilo', label: 'Il tuo profilo', icon: <UserRound size={18} /> },
       ],
     },
@@ -193,10 +197,10 @@ export function Layout({ children }: { children: ReactNode }) {
             </a>
           )}
           <span className="spacer" />
-          <button disabled={!!busy} onClick={() => void go(playToEvent)} title="Avanza finché arriva un messaggio, si apre il mercato o finisce la stagione" data-testid="to-event">
+          <button disabled={!!busy || !!agent.over} onClick={() => void go(playToEvent)} title="Avanza finché arriva un messaggio, si apre il mercato o finisce la stagione" data-testid="to-event">
             <FastForward size={16} /> <span className="play-label">Fino a una novità</span>
           </button>
-          <button className="btn-primary" disabled={!!busy} onClick={() => void go(playWeek)} title="Avanza di una settimana" data-testid="next-week">
+          <button className="btn-primary" disabled={!!busy || !!agent.over} onClick={() => void go(playWeek)} title="Avanza di una settimana" data-testid="next-week">
             <Play size={16} /> Settimana successiva
           </button>
         </header>

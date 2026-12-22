@@ -3,11 +3,11 @@
  * counter-offers, ultimatums, bluffs and auctions. MUTATES the state.
  */
 
-import { AGENT, DIRECTORS, TALKS } from '../config';
+import { AGENT, DIRECTORS, SKILLS, TALKS } from '../config';
 import { roundMoney } from '../ratings';
 import { Rng } from '../rng';
 import type { ContractOffer, GameState, OfferTerms } from '../types';
-import { mandateOf, spendDays } from './agent';
+import { mandateOf, practise, skillOf, spendDays } from './agent';
 import { directorOf, relationOf, remember } from './directors';
 import { maxContractYears, pendingOffers } from './offers';
 import type { Outcome } from './recruit';
@@ -134,6 +134,7 @@ export function requestTerms(state: GameState, offerId: number, terms: OfferTerm
   const style = DIRECTORS.styles[ds.style];
   const cost = packageCost(o, t);
   o.rounds++;
+  practise(state, 'negotiation', SKILLS.practice.request);
   say(o, 'agent', `${ultimatum ? 'Ultima parola: ' : ''}${describeTerms(t)}.`);
   const limit = ultimatum ? o.tolerance + (o.maxCost - o.tolerance) * style.concession : o.tolerance;
   if (cost <= limit) {
@@ -172,12 +173,12 @@ export function rivalOffers(state: GameState, o: ContractOffer): ContractOffer[]
 
 export function bluffChance(state: GameState, clubId: number): number {
   const B = TALKS.bluff;
-  const s = state.agent.skills;
+  const skill = (k: 'negotiation' | 'charisma') => skillOf(state.agent, k) - AGENT.baseSkill;
   const r = relationOf(state, clubId);
   return clamp(
     B.base +
-      (s.negotiation - AGENT.baseSkill) * B.perNegotiation +
-      (s.charisma - AGENT.baseSkill) * B.perCharisma +
+      skill('negotiation') * B.perNegotiation +
+      skill('charisma') * B.perCharisma +
       r.score * B.perRelation +
       r.bluffs * B.perCaught +
       DIRECTORS.styles[directorOf(state, clubId).style].bluff,

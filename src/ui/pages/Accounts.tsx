@@ -1,20 +1,75 @@
 import { useState } from 'react';
-import { AGENT, CALENDAR } from '../../engine/config';
+import { CALENDAR, MONEY } from '../../engine/config';
+import { maxLoan, repayBankLoan, takeBankLoan, taxesFor, weeklyCosts, weeklyInstalment } from '../../engine/agent/agency';
 import { seasonAccounts } from '../../engine/agent/agent';
 import type { FinanceCategory } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
+import { act } from '../components/act';
 import { BarList, LineChart } from '../components/Charts';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Stat } from '../components/Page';
 import { euro, seasonLabel, weekLabel } from '../format';
 
-const CATEGORY: Record<FinanceCategory, string> = { commission: 'Commissioni sui contratti', transferFee: 'Quote sui trasferimenti', living: 'Spese quotidiane', travel: 'Viaggi', agentFee: 'Compensi dai club', support: 'Aiuti agli assistiti' };
+const CATEGORY: Record<FinanceCategory, string> = { commission: 'Commissioni sui contratti', transferFee: 'Quote sui trasferimenti', living: 'Spese quotidiane', travel: 'Viaggi', agentFee: 'Compensi dai club', support: 'Aiuti agli assistiti', scouting: 'Scouting', training: 'Corsi', office: 'Sede', staff: 'Collaboratori', licence: 'Licenza', tax: 'Tasse', loan: 'Prestiti della banca' };
+
+function BankCard() {
+  const game = useGame();
+  const { loan } = game.agent;
+  const max = maxLoan(game.agent);
+  const [amount, setAmount] = useState(max);
+  const [weeks, setWeeks] = useState(MONEY.loanWeeks[0]);
+  if (loan) {
+    return (
+      <Card title="Prestito in corso">
+        <dl className="kv">
+          <dt>Da restituire</dt>
+          <dd>{euro(loan.left)}</dd>
+          <dt>Rata</dt>
+          <dd>{euro(loan.weekly)} a settimana</dd>
+        </dl>
+        <button style={{ marginTop: 10 }} disabled={game.agent.cash < loan.left} title={game.agent.cash < loan.left ? 'Non hai abbastanza soldi' : ''} onClick={() => void act(repayBankLoan)}>
+          Estingui subito
+        </button>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Chiedi un prestito">
+      <div className="stack" style={{ gap: 10 }}>
+        <label className="field">
+          Importo: {euro(Math.min(amount, max))}
+          <input type="range" min={max / 10} max={max} step={max / 20} value={Math.min(amount, max)} onChange={(e) => setAmount(Number(e.target.value))} aria-label="Importo" />
+        </label>
+        <label className="field">
+          Durata
+          <select value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>
+            {MONEY.loanWeeks.map((w) => (
+              <option key={w} value={w}>
+                {w} settimane
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="row">
+          <button onClick={() => void act((g) => takeBankLoan(g, Math.min(amount, max), weeks))} data-testid="loan">
+            Chiedi il prestito
+          </button>
+          <span className="muted small">
+            {euro(weeklyInstalment(Math.min(amount, max), weeks))} a settimana, interesse del {MONEY.loanRate * 100}% l’anno
+          </span>
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export function AccountsPage() {
   const game = useGame();
   const { season, week } = game.meta;
   const agent = game.agent;
   const seasons = [...new Set([season, ...agent.ledger.map((e) => e.season)])].sort((a, b) => b - a);
+  const costs = weeklyCosts(agent);
+  const tax = taxesFor(game, season);
   const [shown, setShown] = useState(season);
   const accounts = seasonAccounts(game, shown);
   const entries = agent.ledger.filter((e) => e.season === shown).reverse();
@@ -38,14 +93,29 @@ export function AccountsPage() {
           ))}
         </select>
       </PageHead>
-      {agent.cash < 0 && <div className="notice warn">Il conto è in rosso: per viaggiare e conoscere nuovi giocatori devi prima incassare una commissione.</div>}
+      {agent.cash < 0 && <div className="notice warn">Il conto è in rosso da {agent.redWeeks} {agent.redWeeks === 1 ? 'settimana' : 'settimane'}: dopo {MONEY.redWeeks} l’agenzia fallisce. Incassa una commissione, taglia le spese o chiedi un prestito.</div>}
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
         <Stat label="Conto" value={euro(agent.cash)} />
         <Stat label={`Entrate ${seasonLabel(shown)}`} value={euro(accounts.income)} />
         <Stat label={`Uscite ${seasonLabel(shown)}`} value={euro(accounts.expenses)} />
-        <Stat label="Spese fisse fino a giugno" value={euro((CALENDAR.weeksPerYear + 1 - week) * AGENT.livingPerWeek)} delta={`${euro(AGENT.livingPerWeek)} a settimana`} />
+        <Stat label="Spese fisse fino a giugno" value={euro((CALENDAR.weeksPerYear + 1 - week) * costs.total)} delta={`${euro(costs.total)} a settimana`} />
       </div>
       <div className="grid grid-2">
+        <Card title="Tasse e spese fisse">
+          <dl className="kv">
+            <dt>Tasse previste a luglio (utile finora {euro(tax.profit)})</dt>
+            <dd data-testid="tax">{euro(tax.tax)}</dd>
+            <dt>Spese quotidiane</dt>
+            <dd>{euro(costs.living)} a settimana</dd>
+            <dt>Affitto</dt>
+            <dd>{euro(costs.office)} a settimana</dd>
+            <dt>Collaboratori</dt>
+            <dd>{euro(costs.staff)} a settimana</dd>
+            <dt>Rata del prestito</dt>
+            <dd>{euro(costs.loan)} a settimana</dd>
+          </dl>
+        </Card>
+        <BankCard />
         <Card title="Conto negli ultimi mesi (migliaia di €)">
           <LineChart points={points} format={(v) => `€${String(v).replace('.', ',')}k`} />
         </Card>

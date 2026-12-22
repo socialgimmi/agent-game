@@ -1,10 +1,13 @@
 import { Check } from 'lucide-react';
-import { AGENT } from '../../engine/config';
-import { agentLevel, agentName, levelIndex } from '../../engine/agent/agent';
+import { AGENT, SKILLS } from '../../engine/config';
+import { courseCost, courseObstacle, takeCourse } from '../../engine/agent/agency';
+import { agentLevel, agentName, clientCapacity, levelIndex, practiceNeeded, reputationIn } from '../../engine/agent/agent';
 import { AGENT_SKILLS, type AgentSkillKey } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
+import { act } from '../components/act';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { Flag } from '../components/Flag';
+import { Milestones, SeasonGoals } from '../components/Goals';
 import { Card, Stat } from '../components/Page';
 import { BACKGROUND_LABEL, euro, LEVEL_LABEL, ratingClass, regionName, SKILL_LABEL } from '../format';
 
@@ -12,12 +15,12 @@ const SKILL_HELP: Record<AgentSkillKey, string> = {
   negotiation: 'I club arrivano a cifre più alte e hanno più pazienza.',
   scouting: 'Le stime sui giocatori sono più precise.',
   charisma: 'I giocatori accettano e rinnovano il mandato più volentieri.',
-  legal: 'Convince le famiglie dei minorenni.',
+  legal: 'Convince le famiglie dei minorenni e aiuta agli esami per la licenza.',
   marketing: 'Servirà con gli sponsor, non ancora presenti nel gioco.',
   network: 'Più club rispondono quando proponi un assistito.',
 };
 
-export function SkillBars({ skills }: { skills: Record<AgentSkillKey, number> }) {
+export function SkillBars({ skills, practice }: { skills: Record<AgentSkillKey, number>; practice?: Partial<Record<AgentSkillKey, number>> }) {
   return (
     <table className="compact" data-testid="skills">
       <tbody>
@@ -27,8 +30,9 @@ export function SkillBars({ skills }: { skills: Record<AgentSkillKey, number> })
               <b>{SKILL_LABEL[k]}</b>
               <div className="tiny muted" style={{ whiteSpace: 'normal' }}>{SKILL_HELP[k]}</div>
             </td>
-            <td className="num" style={{ width: 40 }}>
+            <td className="num" style={{ width: 62 }}>
               <b>{skills[k]}</b>
+              {practice && skills[k] < 100 && <div className="tiny muted" title="Verso il prossimo punto">{Math.floor(((practice[k] ?? 0) / practiceNeeded(skills[k])) * 100)}%</div>}
             </td>
             <td style={{ width: '32%' }}>
               <span className="bar">
@@ -69,10 +73,28 @@ export function AgentPage() {
       </div>
       <div className="grid grid-2">
         <Card title="Abilità">
-          <SkillBars skills={a.skills} />
-          <p className="muted small">Per ora le abilità restano quelle scelte all’inizio: la crescita arriverà in una prossima versione.</p>
+          <SkillBars skills={a.skills} practice={a.practice} />
+          <p className="muted small">
+            Le abilità crescono usandole: trattando, incontrando giocatori, osservando partite. Un corso dà {SKILLS.course.points} punti in {SKILLS.course.days} giorni, uno ogni {SKILLS.course.cooldownWeeks} settimane.
+          </p>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            {AGENT_SKILLS.map((k) => {
+              const obstacle = courseObstacle(game, k);
+              return (
+                <button key={k} className="btn-sm" disabled={!!obstacle} title={obstacle ?? 'Segui il corso'} onClick={() => void act((g) => takeCourse(g, k))} data-testid={`course-${k}`}>
+                  {SKILL_LABEL[k]} · {euro(courseCost(a, k))}
+                </button>
+              );
+            })}
+          </div>
         </Card>
         <div className="stack">
+          <Card title="Obiettivi della stagione">
+            <SeasonGoals />
+          </Card>
+          <Card title="Traguardi di carriera">
+            <Milestones />
+          </Card>
           <Card title="Carriera" flush>
             <div className="table-wrap">
               <table className="compact" data-testid="levels">
@@ -80,7 +102,7 @@ export function AgentPage() {
                   <tr>
                     <th>Livello</th>
                     <th className="num">Reputazione</th>
-                    <th className="num">Assistiti</th>
+                    <th className="num" title="Senza contare sede e collaboratori">Assistiti</th>
                     <th>Paesi</th>
                     <th />
                   </tr>
@@ -94,7 +116,7 @@ export function AgentPage() {
                       </td>
                       <td className="num">{l.reputation}</td>
                       <td className="num">{l.clients}</td>
-                      <td>{l.abroad ? 'tutti' : regionName(a.country)}</td>
+                      <td style={{ whiteSpace: 'normal' }}>{l.abroad ? 'tutti, con licenza internazionale' : regionName(a.country)}</td>
                       <td>{i <= current && <Check size={16} />}</td>
                     </tr>
                   ))}
@@ -104,16 +126,16 @@ export function AgentPage() {
           </Card>
           <Card title="Reputazione per paese">
             <dl className="kv">
-              {countries.map(([c, v]) => (
+              {countries.map(([c]) => (
                 <span key={c} style={{ display: 'contents' }}>
                   <dt>
                     <Flag regionId={c} size={16} /> {regionName(c)}
                   </dt>
-                  <dd>{Math.round(v)}</dd>
+                  <dd>{Math.round(reputationIn(a, c))}</dd>
                 </span>
               ))}
             </dl>
-            <p className="muted small">La reputazione cresce firmando contratti: conta di più se il club è importante rispetto al tuo livello.</p>
+            <p className="muted small">All’estero conta la reputazione che ti sei fatto lì: decide quali giocatori e club ti ascoltano. Cresce firmando contratti, di più se il club è importante. Ora puoi seguire {clientCapacity(a)} assistiti.</p>
           </Card>
         </div>
       </div>

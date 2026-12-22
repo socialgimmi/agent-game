@@ -938,7 +938,7 @@ export interface ClubRelation {
   notes: { season: number; week: number; text: string }[];
 }
 
-export type FinanceCategory = 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support';
+export type FinanceCategory = 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support' | 'scouting' | 'training' | 'office' | 'staff' | 'licence' | 'tax' | 'loan';
 
 export interface FinanceEntry {
   season: number;
@@ -964,6 +964,42 @@ export interface AgentMessage {
   teamId?: number;
   offerId?: number;
   eventId?: number;
+}
+
+export type StaffRole = 'scout' | 'avvocato' | 'stampa' | 'preparatore' | 'mental' | 'commercialista';
+export const STAFF_ROLES: readonly StaffRole[] = ['scout', 'avvocato', 'stampa', 'preparatore', 'mental', 'commercialista'];
+
+export interface StaffMember {
+  id: string;
+  role: StaffRole;
+  name: string;
+  /** 1-100. */
+  skill: number;
+  /** Weekly pay. */
+  salary: number;
+  /** Scouts: country they work in. */
+  country?: string;
+}
+
+export type SeasonGoalKind = 'contratti' | 'assistiti' | 'incassi' | 'osservati' | 'reputazione';
+export type MilestoneId =
+  | 'primoContratto'
+  | 'cinqueAssistiti'
+  | 'licenzaNazionale'
+  | 'primoUfficio'
+  | 'conto100k'
+  | 'massimaSerie'
+  | 'nazionale'
+  | 'internazionale'
+  | 'conto1m'
+  | 'superAgente';
+
+export interface SeasonGoal {
+  kind: SeasonGoalKind;
+  target: number;
+  /** Value of the counter when the goal was set (for "this season" goals). */
+  start: number;
+  done: boolean;
 }
 
 export interface AgentState {
@@ -1002,6 +1038,30 @@ export interface AgentState {
   sellOns: { playerId: number; clubId: number; share: number }[];
   /** Players who said no: absolute week from which they can be approached again. */
   refusals: Record<number, number>;
+  /** Practice towards the next point of each skill. */
+  practice: Partial<Record<AgentSkillKey, number>>;
+  /** Absolute week from which a new course can be taken, or the licence exam repeated. */
+  courseFrom: number;
+  examFrom: number;
+  /** What the agent has seen of each player: observations, and the absolute week of the last one. */
+  seen: Record<number, { n: number; w: number }>;
+  /** Matches to be watched this week (fixture ids). */
+  watching: number[];
+  /** Absolute week of the last youth tournament attended. */
+  lastTournament?: number;
+  /** Observations made in the career. */
+  observed: number;
+  /** Indexes of LICENCES and OFFICES. */
+  licence: number;
+  office: number;
+  staff: StaffMember[];
+  goals: SeasonGoal[];
+  milestones: MilestoneId[];
+  loan: { left: number; weekly: number } | null;
+  /** Weeks in a row with the account in the red. */
+  redWeeks: number;
+  /** Set when the agency has gone bankrupt: the career is over. */
+  over?: { season: number; week: number };
   /** Contracts signed in the career. */
   signed: number;
   messages: AgentMessage[];

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AGENT, CALENDAR, PRUNING } from '../engine/config';
+import { AGENT, CALENDAR, LICENCES, MONEY, PRUNING } from '../engine/config';
 import { clientCapacity, clientsOf } from '../engine/agent/agent';
 import { clientOpinion, pendingOffers, refuseOffer, renewalObstacle, askRenewal, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
 import { approachObstacle, approachPlayer, isMinor, isWithinReach, renewMandate } from '../engine/agent/recruit';
@@ -62,7 +62,13 @@ describe('two seasons, week by week', () => {
     expect(g.agent.signed).toBeGreaterThan(3);
     expect(g.agent.cash).toBeGreaterThan(idle.agent.cash);
     expect(g.agent.reputation).toBeGreaterThan(idle.agent.reputation);
-    expect(idle.agent.cash).toBe(testGame('carriera', LEAGUES, 'summer').agent.cash - 2 * CALENDAR.weeksPerYear * AGENT.livingPerWeek);
+    expect(g.agent.over).toBeUndefined();
+    // Who does nothing runs out of money, then the agency closes and time stops.
+    const start = testGame('carriera', LEAGUES, 'summer').agent.cash - LICENCES[0].fee;
+    expect(idle.agent.over).toBeDefined();
+    expect(idle.agent.redWeeks).toBe(MONEY.redWeeks);
+    expect(idle.agent.cash).toBe(start - (Math.floor(start / AGENT.livingPerWeek) + MONEY.redWeeks) * AGENT.livingPerWeek);
+    expect(idle.meta.season).toBe(weeks[0][0] + 1);
   });
 
   it('keeps the agency consistent', () => {

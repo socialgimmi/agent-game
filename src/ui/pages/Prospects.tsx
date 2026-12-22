@@ -18,7 +18,7 @@ import { SortableTable } from '../components/SortableTable';
 import { LEVEL_LABEL, seasonLabel } from '../format';
 import { LeagueBadge } from '../leagues';
 
-type View = 'liberi' | 'svincolati' | 'scadenza' | 'osservati';
+type View = 'liberi' | 'svincolati' | 'scadenza' | 'preferiti';
 const MAX_ROWS = 100;
 
 export function ProspectsPage() {
@@ -38,7 +38,7 @@ export function ProspectsPage() {
 
   const q = query.trim().toLowerCase();
   const found = Object.values(game.players)
-    .filter((p) => (view === 'osservati' ? shortlist.has(p.id) && !p.retired : isWithinReach(game, p) && p.agentId !== USER_AGENT && p.agentId !== OTHER_AGENT))
+    .filter((p) => (view === 'preferiti' ? shortlist.has(p.id) && !p.retired : isWithinReach(game, p) && p.agentId !== USER_AGENT && p.agentId !== OTHER_AGENT))
     .filter((p) => view !== 'svincolati' || p.teamId === null)
     .filter((p) => view !== 'scadenza' || (p.teamId !== null && p.contract.expiresSeason <= season))
     .filter((p) => matchesPosition(p, role) && (!maxAge || ageOf(p, season) <= Number(maxAge)) && (!q || `${p.firstName} ${p.lastName}`.toLowerCase().includes(q)))
@@ -60,7 +60,7 @@ export function ProspectsPage() {
             { id: 'liberi', label: 'Senza procuratore' },
             { id: 'scadenza', label: 'In scadenza' },
             { id: 'svincolati', label: 'Senza squadra' },
-            { id: 'osservati', label: `Osservati (${game.shortlist.length})` },
+            { id: 'preferiti', label: `Preferiti (${game.shortlist.length})` },
           ]}
         />
       </div>
@@ -91,11 +91,11 @@ export function ProspectsPage() {
         <span className="muted small">{found.length > MAX_ROWS ? `primi ${MAX_ROWS} di ${found.length}` : `${found.length} giocatori`}</span>
       </div>
       <p className="muted small">
-        I più facili da sistemare sono i giocatori senza squadra o con il contratto in scadenza: puoi trattare subito, anche a mercato chiuso. Livello e potenziale sono stime.
+        I più facili da sistemare sono i giocatori senza squadra o con il contratto in scadenza: puoi trattare subito, anche a mercato chiuso. Livello e potenziale sono stime: guardali dal vivo per conoscerli meglio.
       </p>
       <div className="card flush">
         {rows.length === 0 ? (
-          <div className="empty">{view === 'osservati' ? 'Non stai osservando nessuno: usa la stella accanto a un giocatore.' : 'Nessun giocatore con questi filtri.'}</div>
+          <div className="empty">{view === 'preferiti' ? 'Nessun preferito: usa la stella accanto a un giocatore.' : 'Nessun giocatore con questi filtri.'}</div>
         ) : (
           <SortableTable
             key={view}
@@ -107,7 +107,7 @@ export function ProspectsPage() {
                 key: 'star',
                 label: '',
                 render: (p) => (
-                  <button className="icon-btn btn-ghost" onClick={() => void mutate((g) => toggleShortlist(g, p.id))} aria-label="Osserva" title={shortlist.has(p.id) ? 'Togli dagli osservati' : 'Aggiungi agli osservati'}>
+                  <button className="icon-btn btn-ghost" onClick={() => void mutate((g) => toggleShortlist(g, p.id))} aria-label="Preferito" title={shortlist.has(p.id) ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}>
                     <Star size={16} fill={shortlist.has(p.id) ? 'var(--gold)' : 'none'} color={shortlist.has(p.id) ? 'var(--gold)' : 'currentColor'} />
                   </button>
                 ),

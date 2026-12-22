@@ -14,7 +14,7 @@ import { coachGrowth, coachTactics, teamCoach } from '../coach/coach';
 import { coachesOffseason, coachesSeasonEnd } from '../coach/market';
 import { closeCups } from '../cup/cup';
 import { buildSeasonReview } from './review';
-import { COACH, CONTRACTS, FINANCE, AGENT, GENERATION, INTL, MARKET, PRUNING, RETIREMENT, YOUTH } from '../config';
+import { COACH, CONTRACTS, FINANCE, AGENT, GENERATION, INTL, MARKET, PRUNING, RETIREMENT, STAFF, YOUTH } from '../config';
 import { closeEurope, EURO_BY_ID, euroPoints, qualifyEurope, stageReached } from '../europe/europe';
 import { pruneIntl, summerTournaments } from '../intl/intl';
 import { closeLeagueFinances, clubPayroll, cpuInvest, openSeasonFinances, rollLedgers, startSeasonFinances } from '../finance/finance';
@@ -33,6 +33,7 @@ import { developPlayer, retirementChance } from '../progression/develop';
 import { ageOf, playerOvr, salaryDemand, updateValue } from '../ratings';
 import { Rng } from '../rng';
 import { ROLES, type Fixture, type GameState, type Player, type SeasonAwards, type SeasonSummary, type TeamSeasonRecord } from '../types';
+import { staffSkill } from '../agent/agency';
 import { isClient } from '../agent/agent';
 import { assignOtherAgents } from '../agent/recruit';
 import { academyIntake, extendAcademyContracts, manageCpuAcademies } from '../youth/academy';
@@ -307,7 +308,7 @@ export function finishSeason(state: GameState): SeasonReport {
   for (const p of activePlayers(state)) {
     if (p.squad === 'youth') continue;
     const age = ageOf(p, season);
-    const growth = p.teamId !== null && age <= COACH.youthMaxAge ? coachGrowth(teamCoach(state, p.teamId)) : 1;
+    const growth = p.teamId !== null && age <= COACH.youthMaxAge ? coachGrowth(teamCoach(state, p.teamId)) * (isClient(p) ? 1 + staffSkill(state.agent, 'preparatore') * STAFF.growth : 1) : 1;
     const change = developPlayer(p, age, rng, growth);
     if (isClient(p) && Math.abs(change) >= 2) {
       newsFor(state, 'progression', `${fullName(p)} ${change > 0 ? 'migliora' : 'peggiora'}: ${change > 0 ? '+' : ''}${change} (livello ${playerOvr(p)})`, p);

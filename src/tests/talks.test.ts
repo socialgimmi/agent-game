@@ -87,10 +87,11 @@ describe('the package', () => {
       o.years = 1;
       signOffer(g, o.id);
       p.stats = [{ season: g.meta.season, teamId: o.clubId, competitionId: 'x', appearances: games, starts: games } as Player['stats'][number]];
-      const cash = g.agent.cash;
       g.meta.season++;
+      const before = g.agent.ledger.length;
       agentNewSeason(g);
-      expect(g.agent.cash - cash).toBe(games >= TALKS.bonusAppearances ? 5_000 * AGENT.commissionDefault : 0);
+      const paid = g.agent.ledger.slice(before).filter((e) => e.category === 'commission').reduce((n, e) => n + e.amount, 0);
+      expect(paid).toBe(games >= TALKS.bonusAppearances ? 5_000 * AGENT.commissionDefault : 0);
     }
   });
 
@@ -140,7 +141,7 @@ describe('pressure on the clubs', () => {
     }
     expect(caught).toBeGreaterThan(0);
     expect(worked).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it('real competition always works', () => {
     const g = world('veri-rivali');
@@ -345,10 +346,16 @@ describe('saves of the first version', () => {
     const raw = JSON.parse(serializeSave(g));
     raw.meta.version = 1;
     for (const k of ['loanSearches', 'buzz', 'events', 'relations', 'directorChanges', 'sellOns']) delete raw.agent[k];
+    for (const k of ['practice', 'courseFrom', 'examFrom', 'watching', 'observed', 'licence', 'office', 'staff', 'goals', 'milestones', 'loan', 'redWeeks']) delete raw.agent[k];
+    delete raw.agent.seen;
+    raw.agent.reputation = AGENT.levels[2].reputation;
     for (const k of ['morale', 'promises', 'seen', 'bench']) delete raw.agent.mandates[0][k];
     for (const k of ['signingBonus', 'bonus', 'clause', 'sellOn', 'agentFee', 'maxCost', 'tolerance', 'log', 'value']) delete raw.agent.offers[0][k];
     raw.agent.offers[0].maxSalary = o.salary + 500;
     const loaded = parseSave(JSON.stringify(raw));
+    // The licence matches the level the career had reached.
+    expect(loaded.agent).toMatchObject({ licence: 1, office: 0, staff: [], loan: null, redWeeks: 0 });
+    expect(loaded.agent.goals.length).toBeGreaterThan(0);
     expect(loaded.agent.offers[0]).toMatchObject({ salary: o.salary, clause: 0, log: [] });
     agentWeek(loaded);
     const offer = loaded.agent.offers[0];

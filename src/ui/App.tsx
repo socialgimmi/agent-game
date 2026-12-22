@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react';
 import { lastSaveId, useGameStore } from '../store/gameStore';
 import { Layout } from './components/Layout';
 import { AccountsPage } from './pages/Accounts';
+import { AgencyPage } from './pages/Agency';
 import { AgentPage } from './pages/Agent';
+import { CareerOverPage } from './pages/CareerOver';
 import { ClientsPage } from './pages/Clients';
 import { InboxPage } from './pages/Inbox';
 import { OffersPage } from './pages/Offers';
 import { ProspectsPage } from './pages/Prospects';
+import { ScoutingPage } from './pages/Scouting';
 import { CoachesPage } from './pages/Coaches';
 import { CoachPage } from './pages/CoachPage';
 import { CupsPage } from './pages/Cups';
@@ -50,8 +53,13 @@ export function App() {
   );
 }
 
+/** Pages that make no sense once the career is over. */
+const AGENCY_PAGES = ['posta', 'assistiti', 'talenti', 'scouting', 'trattative', 'finanze', 'agenzia', 'profilo'];
+
 function Routes() {
   const [page, a, b] = useRoute();
+  const over = useGameStore((s) => s.game?.agent.over);
+  if (over && (page === undefined || AGENCY_PAGES.includes(page))) return <CareerOverPage />;
   switch (page) {
     case undefined:
       return <Dashboard />;
@@ -61,6 +69,10 @@ function Routes() {
       return <ClientsPage />;
     case 'talenti':
       return <ProspectsPage />;
+    case 'scouting':
+      return <ScoutingPage />;
+    case 'agenzia':
+      return <AgencyPage />;
     case 'trattative':
       return <OffersPage />;
     case 'finanze':

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT } from '../engine/config';
+import { AGENT, LICENCES } from '../engine/config';
 import { agentLevel, book, clientCapacity, clientsOf, createAgent, DEFAULT_AGENT, gainReputation, mandateOf, seasonAccounts, startingProfile } from '../engine/agent/agent';
 import { estimateAttribute, estimatePlayer } from '../engine/agent/estimate';
 import { clientOpinion, contractEnd, interestedClubs, makeOffer, offerIncome, refuseOffer, renewalObstacle, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
@@ -63,6 +63,7 @@ describe('career levels', () => {
   it('opens better players, more clients and other countries with reputation', () => {
     const g = minorWorld('livelli');
     const seen: string[] = [];
+    g.agent.licence = LICENCES.length - 1;
     let last = { maxOvr: 0, clients: 0 };
     for (const l of AGENT.levels) {
       g.agent.reputation = l.reputation;
@@ -351,13 +352,12 @@ describe('economy of the agency', () => {
     agentNewSeason(g);
     expect(paid()).toBe(1); // same season: nothing more is due
     g.meta.season++;
-    const cash = g.agent.cash;
     agentNewSeason(g);
-    expect(g.agent.cash).toBe(cash + yearly);
+    expect(g.agent.ledger.filter((e) => e.category === 'commission' && e.season === g.meta.season).map((e) => e.amount)).toEqual([yearly]);
     // The mandate ends: the third instalment is lost, with the client.
     g.meta.season++;
     agentNewSeason(g);
-    expect(g.agent.cash).toBe(cash + yearly);
+    expect(g.agent.ledger.filter((e) => e.category === 'commission' && e.season === g.meta.season)).toEqual([]);
     expect(p.agentId).toBeNull();
     expect(g.agent.deals).toHaveLength(0);
   });

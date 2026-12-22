@@ -1,6 +1,6 @@
 /** The agent: creation, career level, accounts, messages. These functions MUTATE the state. */
 
-import { AGENT } from '../config';
+import { AGENT, FOREIGN_REPUTATION, LICENCES, OFFICES, SKILLS, STAFF } from '../config';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
 import {
   AGENT_SKILLS,
@@ -74,6 +74,7 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     sellOns: [],
     refusals: {},
     signed: 0,
+    ...freshAgency(),
     messages: [],
     ledger: [],
     cashHistory: [{ season, week: 1, cash: start.cash }],
@@ -81,23 +82,69 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
   };
 }
 
+/** Everything about scouting, office, staff, licence, goals and debts, as at the start of a career. */
+export function freshAgency(): Pick<AgentState, 'practice' | 'courseFrom' | 'examFrom' | 'seen' | 'watching' | 'observed' | 'licence' | 'office' | 'staff' | 'goals' | 'milestones' | 'loan' | 'redWeeks'> {
+  return { practice: {}, courseFrom: 0, examFrom: 0, seen: {}, watching: [], observed: 0, licence: 0, office: 0, staff: [], goals: [], milestones: [], loan: null, redWeeks: 0 };
+}
+
 export function agentName(a: Pick<AgentState, 'firstName' | 'lastName'>): string {
   return `${a.firstName} ${a.lastName}`;
 }
 
-/** Index of the current career level in AGENT.levels. */
-export function levelIndex(a: Pick<AgentState, 'reputation'>): number {
+type Standing = Pick<AgentState, 'reputation'> & Partial<Pick<AgentState, 'licence'>>;
+
+/** Career level by reputation alone (index of AGENT.levels). */
+export function reputationLevel(reputation: number): number {
   let i = 0;
-  while (i + 1 < AGENT.levels.length && a.reputation >= AGENT.levels[i + 1].reputation) i++;
+  while (i + 1 < AGENT.levels.length && reputation >= AGENT.levels[i + 1].reputation) i++;
   return i;
 }
 
-export function agentLevel(a: Pick<AgentState, 'reputation'>) {
+/** Index of the current career level in AGENT.levels: the licence can hold it back. */
+export function levelIndex(a: Standing): number {
+  return Math.min(reputationLevel(a.reputation), a.licence === undefined ? AGENT.levels.length : LICENCES[a.licence].maxLevel);
+}
+
+export function agentLevel(a: Standing) {
   return AGENT.levels[levelIndex(a)];
 }
 
-export function clientCapacity(a: Pick<AgentState, 'reputation'>): number {
-  return agentLevel(a).clients;
+/** Clients the agency can follow: career level, office and staff. */
+export function clientCapacity(a: AgentState): number {
+  return agentLevel(a).clients + OFFICES[a.office].clients + a.staff.length * STAFF.clientsPerPerson;
+}
+
+/** Reputation the agent enjoys in a country: abroad he has to make a name for himself. */
+export function reputationIn(a: AgentState, country: string): number {
+  return country === a.country ? a.reputation : Math.max(a.countryReputation[country] ?? 0, a.reputation * FOREIGN_REPUTATION);
+}
+
+/** Career level that counts in a country. */
+export function levelIn(a: AgentState, country: string) {
+  return country === a.country ? agentLevel(a) : agentLevel({ reputation: reputationIn(a, country), licence: a.licence });
+}
+
+/** A skill of the agency: the agent's own plus the help of his staff. */
+export function skillOf(a: AgentState, key: AgentSkillKey): number {
+  let s = a.skills[key];
+  for (const m of a.staff) s += m.skill * (STAFF.skillShare[m.role]?.[key] ?? 0);
+  return Math.min(100, s);
+}
+
+/** Practice needed to gain the next point of a skill. */
+export function practiceNeeded(skill: number): number {
+  return SKILLS.need.base + SKILLS.need.perPoint * skill;
+}
+
+/** Doing things makes the agent better at them. */
+export function practise(state: Pick<GameState, 'agent'>, key: AgentSkillKey, amount: number): void {
+  const a = state.agent;
+  let p = (a.practice[key] ?? 0) + amount;
+  while (a.skills[key] < 100 && p >= practiceNeeded(a.skills[key])) {
+    p -= practiceNeeded(a.skills[key]);
+    a.skills[key]++;
+  }
+  a.practice[key] = Math.round(p * 100) / 100;
 }
 
 export function isClient(p: Pick<Player, 'agentId'>): boolean {
@@ -130,7 +177,7 @@ export function isLocalClub(a: AgentState, team: Team): boolean {
 
 /** Whether the agent can work in a country at his career level. */
 export function worksIn(a: AgentState, country: string): boolean {
-  return country === a.country || agentLevel(a).abroad;
+  return country === a.country || (agentLevel(a).abroad && LICENCES[a.licence].abroad);
 }
 
 export function changeTrust(m: Mandate, delta: number): void {
@@ -168,9 +215,11 @@ export function seasonAccounts(state: Pick<GameState, 'agent'>, season: number):
   const out = { income: 0, expenses: 0, byCategory: {} as Partial<Record<FinanceCategory, number>> };
   for (const e of state.agent.ledger) {
     if (e.season !== season) continue;
+    out.byCategory[e.category] = (out.byCategory[e.category] ?? 0) + e.amount;
+    // Borrowed money is neither income nor an expense.
+    if (e.category === 'loan') continue;
     if (e.amount > 0) out.income += e.amount;
     else out.expenses -= e.amount;
-    out.byCategory[e.category] = (out.byCategory[e.category] ?? 0) + e.amount;
   }
   return out;
 }

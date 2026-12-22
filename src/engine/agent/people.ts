@@ -1,11 +1,11 @@
 /** Clients as people: character, morale, promises, and the situations that need a decision. MUTATES the state. */
 
-import { AGENT, DIRECTORS, PEOPLE } from '../config';
+import { AGENT, DIRECTORS, PEOPLE, SKILLS, STAFF } from '../config';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
 import { ageOf } from '../ratings';
 import { Rng } from '../rng';
 import type { AgentEvent, AgentEventKind, ClientPromise, FamilyWish, GameState, Mandate, Personality, Player, Priority, PromiseKind } from '../types';
-import { book, changeTrust, gainReputation, mandateOf, sendMessage, spendDays, teamCountryOf } from './agent';
+import { book, changeTrust, gainReputation, mandateOf, practise, sendMessage, skillOf, spendDays, teamCountryOf } from './agent';
 import { relationOf, remember } from './directors';
 import { fairSalary, justMoved, squadRoleAt } from './offers';
 import { tripCost, type Outcome } from './recruit';
@@ -254,9 +254,11 @@ export function resolveEvent(state: GameState, eventId: number, optionId: string
   a.events = a.events.filter((x) => x.id !== eventId);
   if (optionId.startsWith('prometti:')) return makePromise(state, p.id, optionId.slice(9) as PromiseKind);
   spendDays(state, option.days ?? 0);
+  if (optionId !== 'ignora') practise(state, 'charisma', SKILLS.practice.event);
+  if (e.kind === 'scandalo' && optionId === 'difendi') practise(state, 'marketing', SKILLS.practice.event);
   if (option.cost) book(state, 'support', -option.cost, `${option.label}: ${name}`, p.id);
   const rng = Rng.fromSeed(`${state.meta.seed}:evento:${e.id}:${optionId}`);
-  const skill = (k: 'charisma' | 'negotiation' | 'legal' | 'network') => a.skills[k] - AGENT.baseSkill;
+  const skill = (k: 'charisma' | 'negotiation' | 'legal' | 'network') => skillOf(a, k) - AGENT.baseSkill;
   const who = personalityOf(state, p);
   const feel = (trust: number, morale: number) => {
     changeTrust(m, trust);
@@ -368,6 +370,7 @@ export function peopleWeek(state: GameState, rng: Rng): void {
   }
   a.events = a.events.filter((e) => e.expiresWeek > now && mandateOf(state, e.playerId));
 
+  const mental = a.staff.find((s) => s.role === 'mental')?.skill ?? 0;
   const played = matchesByClub(state, new Set(a.mandates.map((m) => state.players[m.playerId]?.teamId).filter((x): x is number => x != null)));
   for (const m of a.mandates) {
     const p = state.players[m.playerId];
@@ -412,7 +415,7 @@ export function peopleWeek(state: GameState, rng: Rng): void {
     } else if (role && role !== 'riserva' && !p.injury && p.suspension === 0 && m.bench >= E.bench.matches && !m.promises.some((x) => x.kind === 'minutaggio')) {
       if (roll(E.bench.chance)) openEvent(state, m, 'panchina');
     } else if (roll(E.family * (who.family.influence / 50) * (ageOf(p, season) < 23 ? 2 : 1))) openEvent(state, m, 'famiglia');
-    else if (roll(E.personal)) openEvent(state, m, 'personale');
+    else if (roll(E.personal * (1 - mental * STAFF.personal))) openEvent(state, m, 'personale');
     else if (p.teamId !== null && ageOf(p, season) >= AGENT.adultAge && roll(E.scandal * (who.temper / 50))) openEvent(state, m, 'scandalo');
   }
 }
@@ -440,9 +443,11 @@ export function spreadRumour(state: GameState, playerId: number): Outcome {
   const m = mandateOf(state, playerId)!;
   const R = PEOPLE.rumour;
   const now = absoluteWeek(state);
-  const net = state.agent.skills.network - AGENT.baseSkill;
+  const net = skillOf(state.agent, 'network') - AGENT.baseSkill;
   const rng = Rng.fromSeed(`${state.meta.seed}:voce:${now}:${p.id}`);
   spendDays(state, 1);
+  practise(state, 'network', SKILLS.practice.rumour);
+  practise(state, 'marketing', SKILLS.practice.rumour / 2);
   const works = rng.chance(clamp(R.base + net * R.perNetwork, 0.1, 0.95));
   m.rumorWeek = now;
   if (works) state.agent.buzz = [...state.agent.buzz.filter((id) => id !== p.id), p.id];

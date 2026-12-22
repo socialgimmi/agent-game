@@ -1,11 +1,12 @@
 /** Finding clients: who can be approached, the chance of a yes, mandates. These functions MUTATE the state. */
 
-import { AGENT, PEOPLE } from '../config';
+import { AGENT, LICENCES, OFFICES, PEOPLE, SCOUTING, SKILLS } from '../config';
 import { ageOf, playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player, type PromiseKind } from '../types';
-import { agentLevel, book, clientCapacity, isLocalClub, mandateOf, sendMessage, spendDays, teamCountryOf, worksIn } from './agent';
+import { book, clientCapacity, isLocalClub, levelIn, mandateOf, practise, reputationIn, sendMessage, skillOf, spendDays, teamCountryOf, worksIn } from './agent';
 import { freshBond, newPromise, promiseObstacle } from './people';
+import { knowledgeOf } from './scouting';
 import { absoluteWeek } from './time';
 
 export type Outcome = { ok: true; message: string } | { ok: false; reason: string };
@@ -28,7 +29,8 @@ export function tripCost(state: Pick<GameState, 'teams' | 'agent'>, p: Player): 
 /** Players the agent can hear about at his level (some may already have an agent). */
 export function isWithinReach(state: Pick<GameState, 'meta' | 'teams' | 'agent'>, p: Player): boolean {
   if (p.retired || ageOf(p, state.meta.season) < AGENT.minAge) return false;
-  return playerOvr(p) <= agentLevel(state.agent).maxOvr && worksIn(state.agent, playerCountry(state, p));
+  const country = playerCountry(state, p);
+  return worksIn(state.agent, country) && playerOvr(p) <= levelIn(state.agent, country).maxOvr;
 }
 
 /** Why a player cannot be approached now (null = he can). */
@@ -38,8 +40,10 @@ export function approachObstacle(state: GameState, p: Player): string | null {
   if (p.agentId === USER_AGENT) return 'È già un tuo assistito.';
   if (p.agentId === OTHER_AGENT) return 'Ha già un procuratore.';
   if (ageOf(p, state.meta.season) < AGENT.minAge) return `Troppo giovane: si può firmare un mandato dai ${AGENT.minAge} anni.`;
-  if (!worksIn(a, playerCountry(state, p))) return 'Gioca in un paese in cui non sei ancora conosciuto.';
-  if (playerOvr(p) > agentLevel(a).maxOvr) return 'È fuori dalla tua portata: ti serve più reputazione.';
+  if (!worksIn(a, playerCountry(state, p))) return 'Gioca in un paese in cui non puoi ancora lavorare.';
+  if (playerOvr(p) > levelIn(a, playerCountry(state, p)).maxOvr) return 'È fuori dalla tua portata: ti serve più reputazione.';
+  const minors = LICENCES[a.licence].minors;
+  if (isMinor(state, p) && a.mandates.filter((m) => state.players[m.playerId] && isMinor(state, state.players[m.playerId])).length >= minors) return `La tua licenza permette al massimo ${minors} minorenni.`;
   const until = a.refusals[p.id];
   if (until !== undefined && until > absoluteWeek(state)) return `Ti ha detto di no: puoi riprovare tra ${until - absoluteWeek(state)} settimane.`;
   if (a.mandates.length >= clientCapacity(a)) return 'Hai già il massimo di assistiti che riesci a seguire.';
@@ -78,12 +82,14 @@ export function approachChance(state: GameState, p: Player, terms: MandateTerms)
   const minor = isMinor(state, p);
   const expected = Math.max(0, (playerOvr(p) - C.expectedReputation.fromOvr) * C.expectedReputation.perPoint);
   const factors: ChanceFactor[] = [
-    { label: 'Il tuo carisma', effect: (a.skills.charisma - AGENT.baseSkill) * C.perCharisma },
-    { label: 'La tua reputazione rispetto al suo livello', effect: (a.reputation - expected) * C.perReputation },
+    { label: 'Il tuo carisma', effect: (skillOf(a, 'charisma') - AGENT.baseSkill) * C.perCharisma },
+    { label: 'La tua reputazione rispetto al suo livello', effect: (reputationIn(a, playerCountry(state, p)) - expected) * C.perReputation },
   ];
-  if (minor) factors.push({ label: 'Consenso della famiglia', effect: C.family + a.skills.legal * C.perLegalFamily });
+  if (minor) factors.push({ label: 'Consenso della famiglia', effect: C.family + skillOf(a, 'legal') * C.perLegalFamily });
   else factors.push({ label: 'Commissione richiesta', effect: -(t.commission - C.commissionReference) * 100 * C.perCommissionPoint });
   if (t.years > 1) factors.push({ label: 'Durata del mandato', effect: -(t.years - 1) * C.perExtraYear });
+  if (a.office > 0) factors.push({ label: 'La tua sede', effect: OFFICES[a.office].approach });
+  if (knowledgeOf(state, p.id) >= 1) factors.push({ label: 'Lo hai già seguito dal vivo', effect: SCOUTING.approachBonus });
   if (t.promise) factors.push({ label: 'La tua promessa', effect: PEOPLE.promises.approachBonus });
   if (p.teamId === null) factors.push({ label: 'È senza squadra', effect: C.free });
   else if (isLocalClub(a, state.teams[p.teamId])) factors.push({ label: 'Gioca nella tua zona', effect: C.sameZone });
@@ -103,6 +109,8 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
   const { chance } = approachChance(state, p, t);
   spendDays(state, AGENT.days.approach);
   book(state, 'travel', -tripCost(state, p), `Viaggio per incontrare ${fullName(p)}`, p.id);
+  practise(state, 'charisma', SKILLS.practice.meeting);
+  if (isMinor(state, p)) practise(state, 'legal', SKILLS.practice.minor);
   const rng = Rng.fromSeed(`${state.meta.seed}:incontro:${absoluteWeek(state)}:${p.id}`);
   if (!rng.chance(chance)) {
     state.agent.refusals[p.id] = absoluteWeek(state) + AGENT.approach.cooldownWeeks;
@@ -140,7 +148,7 @@ export function wouldRenewMandate(state: GameState, m: Mandate, terms: MandateTe
   // A client who was a minor paid nothing: his first commission is judged against the usual one.
   const before = m.commission > 0 ? m.commission : AGENT.approach.commissionReference;
   const extra = Math.max(0, (t.commission - before) * 100);
-  return m.trust + state.agent.skills.charisma * T.renewCharisma - extra * T.renewPerCommissionPoint >= T.renewNeeded;
+  return m.trust + skillOf(state.agent, 'charisma') * T.renewCharisma - extra * T.renewPerCommissionPoint >= T.renewNeeded;
 }
 
 /** Extends a mandate in its last season. */

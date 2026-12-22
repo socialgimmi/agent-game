@@ -38,3 +38,6 @@ export * from './agent/week';
 export * from './agent/directors';
 export * from './agent/people';
 export * from './agent/talks';
+export * from './agent/scouting';
+export * from './agent/agency';
+export * from './agent/goals';

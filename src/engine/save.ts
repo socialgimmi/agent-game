@@ -1,4 +1,7 @@
+import { LICENCES } from './config';
 import { SAVE_VERSION } from './league/game';
+import { freshAgency, reputationLevel } from './agent/agent';
+import { setSeasonGoals } from './agent/goals';
 import { freshBond } from './agent/people';
 import { roundMoney } from './ratings';
 import type { GameState } from './types';
@@ -29,12 +32,20 @@ function toVersion2(g: GameState): void {
   }
 }
 
+/** Version 3: scouting, licence, office, staff, goals. The licence matches the level already reached. */
+function toVersion3(g: GameState): void {
+  Object.assign(g.agent, freshAgency());
+  g.agent.licence = LICENCES.findIndex((l) => l.maxLevel >= reputationLevel(g.agent.reputation));
+  setSeasonGoals(g);
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
     throw new SaveFormatError('È un salvataggio del vecchio gioco da direttore sportivo: non può essere aperto in Calcio Agent. Inizia una nuova carriera.');
   }
   if (raw.meta.version < 2) toVersion2(raw);
+  if (raw.meta.version < 3) toVersion3(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

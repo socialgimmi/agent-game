@@ -3,7 +3,7 @@
  * they offer, how they answer to requests, and the signing. MUTATES the state.
  */
 
-import { AGENT, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, TALKS, TRANSFERS } from '../config';
+import { AGENT, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
 import { clubPayroll } from '../finance/finance';
 import { playerEcon, valueFactor, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
@@ -14,7 +14,7 @@ import { isWindowOpen } from '../market/window';
 import { ageOf, marketValue, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import { Rng } from '../rng';
 import type { ContractOffer, ContractOfferKind, GameState, OfferTerms, Player, SquadRole } from '../types';
-import { agentLevel, book, changeTrust, gainReputation, isClient, isLocalClub, mandateOf, sendMessage, spendDays, teamCountryOf, worksIn } from './agent';
+import { book, changeTrust, gainReputation, isClient, isLocalClub, levelIn, mandateOf, practise, sendMessage, skillOf, spendDays, teamCountryOf, worksIn } from './agent';
 import { directorOf, relationOf, remember } from './directors';
 import { changeMorale, isHomeClub, personalityOf } from './people';
 import { isMinor, type Outcome } from './recruit';
@@ -63,6 +63,16 @@ export function justMoved(state: GameState, p: Player): boolean {
   return state.agent.offers.some((o) => o.playerId === p.id && o.status === 'signed' && o.clubId === p.teamId && (o.kind === 'transfer' || o.kind === 'free') && absoluteWeek(state) - o.week < AGENT.settleWeeks);
 }
 
+/** Most prestigious clubs that answer the agent, by country (each one worked out once). */
+function reachByCountry(a: GameState['agent']): (country: string) => number {
+  const known = new Map<string, number>();
+  return (country) => {
+    let r = known.get(country);
+    if (r === undefined) known.set(country, (r = levelIn(a, country).maxClubReputation));
+    return r;
+  };
+}
+
 /** Clubs that would take the player now and could pay him, with a selection weight. */
 export function interestedClubs(state: GameState, p: Player): { clubId: number; fee: number; weight: number }[] {
   const a = state.agent;
@@ -73,11 +83,11 @@ export function interestedClubs(state: GameState, p: Player): { clubId: number; 
   const fee = free ? 0 : Math.min(askingPrice(state, p), p.contract.clause || Infinity);
   const level = perceivedLevel(state, p);
   const slack = state.meta.phase === 'offseason' ? 2 : 0;
-  const reach = agentLevel(a).maxClubReputation;
+  const reach = reachByCountry(a);
   const refused = new Set(a.offers.filter((o) => o.playerId === p.id && (o.status === 'pending' || absoluteWeek(state) - o.week < AGENT.approach.cooldownWeeks)).map((o) => o.clubId));
   const out: { clubId: number; fee: number; weight: number }[] = [];
   for (const t of state.teams) {
-    if (t.id === p.teamId || refused.has(t.id) || t.reputation > reach || !worksIn(a, teamCountryOf(t))) continue;
+    if (t.id === p.teamId || refused.has(t.id) || t.reputation > reach(teamCountryOf(t)) || !worksIn(a, teamCountryOf(t))) continue;
     const relation = relationOf(state, t.id).score;
     if (relation < DIRECTORS.closedBelow) continue;
     // A player under contract moves only to a club of comparable or higher standing.
@@ -106,14 +116,14 @@ export function loanClubs(state: GameState, p: Player): { clubId: number; weight
   if (!isWindowOpen(state) || !canBeLent(state, p) || justMoved(state, p)) return [];
   const a = state.agent;
   const now = absoluteWeek(state);
-  const reach = agentLevel(a).maxClubReputation;
+  const reach = reachByCountry(a);
   const order: SquadRole[] = ['riserva', 'rotazione', 'titolare'];
   const current = p.squad === 'youth' ? 0 : order.indexOf(squadRoleAt(state, p, p.teamId!));
   const heard = new Set(a.offers.filter((o) => o.playerId === p.id && (o.status === 'pending' || now - o.week < AGENT.approach.cooldownWeeks)).map((o) => o.clubId));
   const slack = state.meta.phase === 'offseason' ? 2 : 0;
   const out: { clubId: number; weight: number }[] = [];
   for (const t of state.teams) {
-    if (t.id === p.teamId || heard.has(t.id) || t.reputation > reach || !worksIn(a, teamCountryOf(t))) continue;
+    if (t.id === p.teamId || heard.has(t.id) || t.reputation > reach(teamCountryOf(t)) || !worksIn(a, teamCountryOf(t))) continue;
     const relation = relationOf(state, t.id).score;
     if (relation < DIRECTORS.closedBelow || t.reputation < state.teams[p.teamId!].reputation - 25) continue;
     const role = order.indexOf(squadRoleAt(state, p, t.id));
@@ -131,7 +141,7 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
   const fair = fairSalary(state, p, clubId);
   const own = p.teamId === clubId;
   const room = team.finances.wageBudget - clubPayroll(state, clubId) + (own ? p.contract.salary : 0);
-  const skill = a.skills.negotiation;
+  const skill = skillOf(a, 'negotiation');
   const relation = relationOf(state, clubId).score;
   const wish = fair * (rng.float(O.ceiling[0], O.ceiling[1]) + (skill - AGENT.baseSkill) * O.ceilingPerNegotiation) * (1 + relation * DIRECTORS.limitPerPoint);
   // For its own players a club always finds at least what it pays now.
@@ -218,7 +228,7 @@ export function gatherLoans(state: GameState, p: Player, count: number, rng: Rng
 
 /** Why nobody answered, as far as the agent can tell. */
 export function silenceReason(state: GameState, p: Player): string {
-  const reach = agentLevel(state.agent).maxClubReputation;
+  const reach = levelIn(state.agent, p.teamId === null ? state.agent.country : teamCountryOf(state.teams[p.teamId])).maxClubReputation;
   if (p.teamId !== null && state.teams[p.teamId].reputation - 6 > reach) {
     return 'I club del suo livello non rispondono ancora a un procuratore poco conosciuto: ti serve più reputazione.';
   }
@@ -260,6 +270,7 @@ export function searchClubs(state: GameState, playerId: number): Outcome {
   const obstacle = searchObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
   spendDays(state, AGENT.days.search);
+  practise(state, 'network', SKILLS.practice.search);
   state.agent.searches.push(p.id);
   return { ok: true, message: `Hai proposto ${fullName(p)} ai club: le risposte arrivano la prossima settimana.` };
 }
@@ -283,6 +294,7 @@ export function searchLoan(state: GameState, playerId: number): Outcome {
   const obstacle = loanObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
   spendDays(state, AGENT.days.search);
+  practise(state, 'network', SKILLS.practice.search);
   state.agent.loanSearches.push(p.id);
   return { ok: true, message: `Cerchi un prestito per ${fullName(p)}: le risposte arrivano la prossima settimana.` };
 }
@@ -485,6 +497,8 @@ export function signOffer(state: GameState, offerId: number): Outcome {
   a.searches = a.searches.filter((id) => id !== p.id);
   a.loanSearches = a.loanSearches.filter((id) => id !== p.id);
   a.signed++;
+  practise(state, 'negotiation', SKILLS.practice.sign);
+  practise(state, 'legal', SKILLS.practice.sign / 2);
   m.teamId = p.teamId;
   changeTrust(m, AGENT.trust.signed);
   if (opinion !== 'perplesso') changeMorale(m, PEOPLE.morale.signed);
