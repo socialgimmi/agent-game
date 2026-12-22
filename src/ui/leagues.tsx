@@ -1,5 +1,6 @@
 import { cupName, isCupComp } from '../engine/cup/cup';
 import { EURO_BY_ID, isEuroComp } from '../engine/europe/europe';
+import { clientsOf, isLocalClub } from '../engine/agent/agent';
 import { activeLeagues, teamCompetition } from '../engine/league/game';
 import { competitionIdOf, GROUP_LABELS, LEAGUE_BY_ID, leagueOfCompetition, type LeagueDef } from '../engine/leagues/leagues';
 import { REGION_BY_ID } from '../engine/generator/regions';
@@ -30,8 +31,18 @@ export function competitionName(compId: string): string {
   return l ? (group ? `${l.name} · Girone ${group}` : l.name) : compId;
 }
 
-export function userCompetitionId(game: GameState): string {
-  return teamCompetition(game.teams[game.meta.userTeamId]);
+/** Clubs where the agent's clients play. */
+export function clientTeams(game: GameState): Set<number> {
+  return new Set(clientsOf(game).flatMap((p) => (p.teamId === null ? [] : [p.teamId])));
+}
+
+/** Competition shown first: the one of the first client with a club, else the lowest one of the agent's area. */
+export function homeCompetitionId(game: GameState): string {
+  const client = clientsOf(game).find((p) => p.teamId !== null);
+  if (client) return teamCompetition(game.teams[client.teamId!]);
+  const level = (t: Team) => leagueOf(t)?.level ?? 0;
+  const near = game.teams.filter((t) => isLocalClub(game.agent, t)).sort((a, b) => level(b) - level(a));
+  return teamCompetition(near[0] ?? game.teams[0]);
 }
 
 export function leagueOf(team: Team): LeagueDef | undefined {

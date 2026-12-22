@@ -4,17 +4,16 @@ import { POSITION_FIT, POSITION_WEIGHTS } from '../engine/config';
 import { FORMATIONS, FORMATION_IDS } from '../engine/formations';
 import { generatePlayer } from '../engine/generator/player';
 import { generateSquad } from '../engine/generator/world';
-import { createGame, squadOf } from '../engine/league/game';
-import { playDay } from '../engine/league/round';
+import { squadOf } from '../engine/league/game';
 import { addPlayerForRole } from '../engine/market/squad';
 import { computeUnits, type OnPitch } from '../engine/match/simulate';
 import { neededPosition, POSITION_ROLE, positionFit } from '../engine/positions';
 import { computeOvr, playerOvr } from '../engine/ratings';
 import { Rng } from '../engine/rng';
-import { migrate } from '../engine/save';
-import { POSITIONS, type GameState, type Player, type Position } from '../engine/types';
+import { POSITIONS, type Player, type Position } from '../engine/types';
+import { testGame } from './helpers';
 
-const small = (seed: string) => createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1', 'it2'] });
+const small = (seed: string) => testGame(seed, ['it1', 'it2']);
 
 describe('playing positions', () => {
   it('has OVR weights summing to 1 and a fit matrix with 1 on the diagonal', () => {
@@ -113,21 +112,4 @@ describe('playing positions', () => {
     expect(added.position === 'LB' || added.altPositions?.includes('LB')).toBe(true);
   });
 
-  it('converts version 6 saves, spreading each squad over the positions', () => {
-    const g = small('posizioni-vecchie');
-    const old = structuredClone(g) as GameState;
-    old.meta.version = 6;
-    for (const p of Object.values(old.players)) {
-      delete (p as Partial<Player>).position;
-      delete p.altPositions;
-    }
-    const m = migrate(old);
-    const squad = squadOf(m, 0);
-    for (const p of Object.values(m.players)) {
-      expect(POSITIONS).toContain(p.position);
-      expect(POSITION_ROLE[p.position]).toBe(p.role);
-    }
-    for (const pos of ['GK', 'LB', 'CB', 'RB', 'ST'] as Position[]) expect(squad.some((p) => p.position === pos), pos).toBe(true);
-    playDay(m);
-  });
 });

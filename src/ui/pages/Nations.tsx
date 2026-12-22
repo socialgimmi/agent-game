@@ -11,11 +11,11 @@ import {
   nationStrength,
   qualifierTables,
 } from '../../engine/intl/intl';
-import { squadOf } from '../../engine/league/game';
+import { clientsOf, isClient } from '../../engine/agent/agent';
 import { playerOvr } from '../../engine/ratings';
 import type { IntlMatch } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
-import { Ovr, PosBadge } from '../components/Badges';
+import { LevelCell, PosBadge } from '../components/Badges';
 import { Flag } from '../components/Flag';
 import { PlayerCell, PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Tabs } from '../components/Page';
@@ -59,8 +59,8 @@ export function NationsPage() {
   const [view, setView] = useState<View>('ranking');
   const ranking = useMemo(() => intlRanking(game), [game]);
   const strength = useMemo(() => new Map(ranking.map((n) => [n.id, nationStrength(callUp(game, n.id))])), [game, ranking]);
-  const [nation, setNation] = useState(() => game.players[squadOf(game, game.meta.userTeamId)[0]?.id]?.regionId ?? 'it');
-  const userIntl = squadOf(game, game.meta.userTeamId)
+  const [nation, setNation] = useState(() => clientsOf(game)[0]?.regionId ?? game.agent.regionId);
+  const clientIntl = clientsOf(game)
     .filter((p) => (p.caps ?? 0) > 0 || ranking.some((n) => n.squad.includes(p.id)))
     .sort((a, b) => (b.caps ?? 0) - (a.caps ?? 0));
   const quals = qualifierTables(game);
@@ -129,13 +129,13 @@ export function NationsPage() {
           </Card>
           <div className="stack">
             <Card title="I tuoi nazionali" flush>
-              {userIntl.length === 0 ? (
-                <p className="muted small" style={{ padding: 16 }}>Nessun giocatore della tua rosa è nel giro della nazionale.</p>
+              {clientIntl.length === 0 ? (
+                <p className="muted small" style={{ padding: 16 }}>Nessuno dei tuoi assistiti è nel giro della nazionale.</p>
               ) : (
                 <div className="table-wrap">
                   <table>
                     <tbody>
-                      {userIntl.map((p) => (
+                      {clientIntl.map((p) => (
                         <tr key={p.id}>
                           <td>
                             <PlayerCell game={game} player={p} size={26} />
@@ -275,7 +275,7 @@ export function NationsPage() {
                 <table>
                   <tbody>
                     {squad.map((p) => (
-                      <tr key={p.id} className={p.teamId === game.meta.userTeamId ? 'user-row' : undefined}>
+                      <tr key={p.id} className={isClient(p) ? 'user-row' : undefined}>
                         <td>
                           <PosBadge pos={p.position} />
                         </td>
@@ -284,7 +284,7 @@ export function NationsPage() {
                         </td>
                         <td>{p.teamId !== null && <TeamLink team={game.teams[p.teamId]} size={16} />}</td>
                         <td className="num">
-                          <Ovr value={playerOvr(p)} />
+                          <LevelCell game={game} p={p} />
                         </td>
                         <td className="num small">{p.caps ?? 0} pres.</td>
                       </tr>

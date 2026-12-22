@@ -1,17 +1,17 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { GENERATION, TRANSFERS } from '../engine/config';
+import { GENERATION } from '../engine/config';
 import { generatePlayer } from '../engine/generator/player';
-import { createGame, SAVE_VERSION, squadOf } from '../engine/league/game';
+import { squadOf } from '../engine/league/game';
 import { playToEnd } from '../engine/league/round';
-import { expiringPlayers, offerRenewal, payroll, renewalAsk } from '../engine/market/contracts';
 import { developPlayer, expectedChange } from '../engine/progression/develop';
 import { ageOf, playerOvr } from '../engine/ratings';
 import { Rng } from '../engine/rng';
 import { parseSave, SaveFormatError, serializeSave } from '../engine/save';
 import { finishSeason, startSeason } from '../engine/season/offseason';
 import type { GameState, Player } from '../engine/types';
+import { testGame } from './helpers';
 
-const newGame = (seed: string) => createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1', 'it2', 'it3'] });
+const newGame = (seed: string) => testGame(seed, ['it1', 'it2', 'it3']);
 
 function samplePlayers(age: number, n: number, target: number): Player[] {
   const rng = Rng.fromSeed(`sample-${age}`);
@@ -60,80 +60,21 @@ describe('progression', () => {
   });
 });
 
-describe('contracts', () => {
-  it('accepts adequate offers and rejects low ones', () => {
-    const g = newGame('contratti');
-    const p = squadOf(g, 0)[0];
-    p.contract.expiresSeason = g.meta.season; // expires at the end of this season
-    g.teams[0].finances.wageBudget = 1e9;
-    expect(expiringPlayers(g, 0)).toContain(p);
-    const ask = renewalAsk(g, p);
-    expect(renewalAsk(g, p)).toBe(ask); // deterministic
-    // A low offer: the player refuses but lowers his request (he has a hidden minimum below it).
-    const low = offerRenewal(g, p.id, Math.round(ask * 0.6), 3);
-    expect(low).toMatchObject({ ok: false, reason: 'tooLow' });
-    if (low.ok) return;
-    expect(low.ask).toBeLessThan(ask);
-    // Accepting his current request signs him, below the original ask.
-    const res = offerRenewal(g, p.id, low.ask, 3);
-    expect(res).toMatchObject({ ok: true, expiresSeason: g.meta.season + 3 });
-    expect(p.contract.salary).toBe(low.ask);
-    expect(p.contract.salary).toBeLessThan(ask);
-    expect(expiringPlayers(g, 0)).not.toContain(p);
-  });
-
-  it('respects the wage budget', () => {
-    const g = newGame('contratti2');
-    const p = squadOf(g, 0)[0];
-    p.contract.expiresSeason = g.meta.season;
-    g.teams[0].finances.wageBudget = payroll(g, 0);
-    const ask = renewalAsk(g, p);
-    if (ask > p.contract.salary) expect(offerRenewal(g, p.id, ask, 2)).toMatchObject({ ok: false, reason: 'wageBudget' });
-  });
-});
-
 describe('season transitions', () => {
   const SEASONS = 4;
   let g: GameState;
   const snapshots: { level: number; season: number }[] = [];
-  let renewedId = -1;
-  let leftId = -1;
-  let afterRenewal: { renewedTeam: number | null; renewedRetired: boolean; leftTeam: number | null } | null = null;
   const leagueLevel = (s: GameState) =>
     s.teams.reduce((sum, t) => sum + squadOf(s, t.id).map(playerOvr).sort((a, b) => b - a).slice(0, 11).reduce((a, b) => a + b, 0) / 11, 0) /
     s.teams.length;
 
   beforeAll(() => {
     g = newGame('stagioni');
-    g.teams[0].tactics.autoLineup = true;
-    g.teams[0].finances.wageBudget = 1e9;
-    snapshots.push({ level: leagueLevel(g), season: g.meta.season });
-    // Two young regulars whose contracts end with the first season.
-    const young = squadOf(g, 0)
-      .filter((p) => p.role !== 'POR' && ageOf(p, g.meta.season) <= 26)
-      .slice(0, 2);
-    for (const p of young) p.contract.expiresSeason = g.meta.season;
+      snapshots.push({ level: leagueLevel(g), season: g.meta.season });
     for (let i = 0; i < SEASONS; i++) {
       playToEnd(g);
       finishSeason(g);
-      if (i === 0) {
-        const exp = expiringPlayers(g, 0);
-        if (exp.length >= 2) {
-          renewedId = exp[0].id;
-          leftId = exp[1].id;
-          g.teams[0].finances.wageBudget = 1e9;
-          const res = offerRenewal(g, renewedId, renewalAsk(g, exp[0]), 2);
-          expect(res, JSON.stringify(res)).toMatchObject({ ok: true });
-        }
-      }
       startSeason(g);
-      if (i === 0 && renewedId >= 0) {
-        afterRenewal = {
-          renewedTeam: g.players[renewedId].teamId,
-          renewedRetired: g.players[renewedId].retired,
-          leftTeam: g.players[leftId].teamId,
-        };
-      }
       snapshots.push({ level: leagueLevel(g), season: g.meta.season });
     }
   }, 120_000);
@@ -180,24 +121,14 @@ describe('season transitions', () => {
   it('keeps squads valid', () => {
     for (const t of g.teams) {
       const squad = squadOf(g, t.id);
-      if (t.id === 0) expect(squad.length).toBeGreaterThanOrEqual(TRANSFERS.userMinRoster);
-      else {
-        expect(squad.length).toBeGreaterThanOrEqual(GENERATION.minRoster);
-        expect(squad.length).toBeLessThanOrEqual(GENERATION.maxRoster);
-        expect(squad.filter((p) => p.role === 'DIF').length).toBeGreaterThanOrEqual(6);
-      }
+      expect(squad.length).toBeGreaterThanOrEqual(GENERATION.minRoster);
+      expect(squad.length).toBeLessThanOrEqual(GENERATION.maxRoster);
+      expect(squad.filter((p) => p.role === 'DIF').length).toBeGreaterThanOrEqual(6);
       expect(squad.filter((p) => p.role === 'POR').length).toBeGreaterThanOrEqual(2);
       expect(squad.every((p) => p.contract.expiresSeason >= g.meta.season)).toBe(true);
       expect(t.tactics.lineup.every((id) => id === null || squad.some((p) => p.id === id))).toBe(true);
     }
     expect(Object.values(g.players).filter((p) => !p.retired && p.teamId === null).length).toBeGreaterThanOrEqual(20);
-  });
-
-  it('applies renewals: renewed players stay, the others leave', () => {
-    expect(afterRenewal).not.toBeNull();
-    if (!afterRenewal) return;
-    expect(afterRenewal.renewedTeam === 0 || afterRenewal.renewedRetired).toBe(true);
-    expect(afterRenewal.leftTeam).not.toBe(0);
   });
 
   it('keeps the league level stable over the years', () => {
@@ -208,7 +139,7 @@ describe('season transitions', () => {
   });
 
   it('lets CPU clubs trade between seasons', () => {
-    const cpuDeals = g.transfers.filter((t) => t.fromTeamId !== null && t.toTeamId !== null && t.fee > 0 && t.toTeamId !== 0);
+    const cpuDeals = g.transfers.filter((t) => t.fromTeamId !== null && t.toTeamId !== null && t.fee > 0);
     expect(cpuDeals.length).toBeGreaterThan(10);
   });
 
@@ -231,11 +162,11 @@ describe('save files', () => {
     expect(back).toEqual(g);
   });
 
-  it('rejects single-league saves of earlier versions with a clear message', () => {
-    const g = newGame('vecchio');
-    g.meta.version = 3;
-    expect(() => parseSave(JSON.stringify(g))).toThrow(/versione precedente/);
-    expect(parseSave(serializeSave(newGame('nuovo'))).meta.version).toBe(SAVE_VERSION);
+  it('refuses the saves of the old club-management game with a clear message', () => {
+    const old = JSON.parse(serializeSave(newGame('vecchio'))) as Record<string, unknown>;
+    delete old.agent;
+    (old.meta as Record<string, unknown>).version = 8;
+    expect(() => parseSave(JSON.stringify(old))).toThrow(/vecchio gioco da direttore sportivo/);
   });
 
   it('rejects invalid files', () => {

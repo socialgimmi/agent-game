@@ -1,16 +1,17 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MATCH } from '../engine/config';
-import { createGame, squadOf } from '../engine/league/game';
-import { nextRound, playRound, playToEnd, seasonFixtures, totalRounds } from '../engine/league/round';
+import { squadOf } from '../engine/league/game';
+import { nextRound, playDay, playToEnd, seasonFixtures, totalRounds } from '../engine/league/round';
 import { doubleRoundRobin } from '../engine/league/schedule';
 import { computeStandings } from '../engine/league/standings';
 import { playerSeasonTotals, topScorers } from '../engine/league/stats';
 import { playerOvr } from '../engine/ratings';
 import { Rng } from '../engine/rng';
 import type { Fixture, GameState, Team } from '../engine/types';
+import { followLeague, testGame } from './helpers';
 
 const newGame = (seed = 'stagione') =>
-  createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1'] });
+  testGame(seed, ['it1']);
 const COMP = 'it1';
 
 describe('schedule', () => {
@@ -95,9 +96,9 @@ describe('new game', () => {
   it('creates a full season calendar and lineups', () => {
     const g = newGame();
     expect(g.meta.phase).toBe('regular');
-    expect(seasonFixtures(g)).toHaveLength(380);
-    expect(totalRounds(g)).toBe(38);
-    expect(nextRound(g)).toBe(1);
+    expect(seasonFixtures(g, COMP)).toHaveLength(380);
+    expect(totalRounds(g, COMP)).toBe(38);
+    expect(nextRound(g, COMP)).toBe(1);
     // The league and the national cup.
     expect(g.competitions.map((c) => c.type).sort()).toEqual(['cup', 'league']);
     for (const t of g.teams) expect(t.tactics.lineup.every((id) => id !== null)).toBe(true);
@@ -110,22 +111,23 @@ describe('full season', () => {
   let firstRound: GameState;
   beforeAll(() => {
     g = newGame();
-    playRound(g);
+    followLeague(g, COMP);
+    playDay(g);
     firstRound = structuredClone(g);
     playToEnd(g);
   });
 
   it('plays one round at a time', () => {
-    expect(seasonFixtures(firstRound).filter((f) => f.result !== null)).toHaveLength(10);
-    expect(nextRound(firstRound)).toBe(2);
+    expect(seasonFixtures(firstRound, COMP).filter((f) => f.result !== null)).toHaveLength(10);
+    expect(nextRound(firstRound, COMP)).toBe(2);
     expect(Object.keys(firstRound.results)).toHaveLength(10);
   });
 
   it('plays all 380 matches and ends the season', () => {
-    expect(seasonFixtures(g).every((f) => f.result !== null)).toBe(true);
-    expect(nextRound(g)).toBeNull();
+    expect(seasonFixtures(g, COMP).every((f) => f.result !== null)).toBe(true);
+    expect(nextRound(g, COMP)).toBeNull();
     expect(g.meta.phase).toBe('seasonOver');
-    expect(playRound(g)).toBeNull();
+    expect(playDay(g)).toBeNull();
   });
 
   it('produces a coherent table', () => {
@@ -244,14 +246,15 @@ describe('full season', () => {
 
   it('is deterministic', () => {
     const again = newGame();
+    followLeague(again, COMP);
     playToEnd(again);
     expect(again.fixtures.map((f) => f.result)).toEqual(g.fixtures.map((f) => f.result));
     expect(again.players).toEqual(g.players);
   });
 });
 
-describe('user team', () => {
-  it('lets the coach pick formation and lineup, also for the user', () => {
+describe('coaches and lineups', () => {
+  it('lets the coach pick formation and lineup', () => {
     const g = newGame('manuale');
     const team = g.teams[0];
     const coach = g.coaches[team.coachId!];
@@ -261,7 +264,7 @@ describe('user team', () => {
     const squad = squadOf(g, 0);
     const gk = squad.find((p) => p.role === 'POR' && !team.tactics.lineup.includes(p.id))!;
     team.tactics = { ...team.tactics, lineup: [gk.id, ...team.tactics.lineup.slice(1)] };
-    playRound(g);
+    playDay(g);
     expect(g.teams[0].tactics.lineup[0]).not.toBe(gk.id);
     expect(g.teams[0].tactics.style).toBeDefined();
   });

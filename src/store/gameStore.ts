@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { createGame } from '../engine/league/game';
-import { SEASON_DAYS } from '../engine/leagues/leagues';
-import { nextDay, nextRound, playDay, playRound } from '../engine/league/round';
-import { windowStatus } from '../engine/market/window';
+import { agentLevel, agentName, type NewAgentOptions } from '../engine/agent/agent';
+import { advanceWeek, type WeekReport } from '../engine/agent/week';
+import { CALENDAR } from '../engine/config';
+import { isWindowOpen } from '../engine/market/window';
 import { randomSeed } from '../engine/rng';
-import { migrate, parseSave, serializeSave } from '../engine/save';
-import type { GameState, Tactics } from '../engine/types';
+import { migrate, packSave, parseSave } from '../engine/save';
+import type { GameState } from '../engine/types';
 import { listSaves, readGame, readSummary, removeGame, writeGame, type SaveSummary } from './db';
 
 // ---------------------------------------------------------------------------
@@ -19,7 +20,7 @@ import { listSaves, readGame, readSummary, removeGame, writeGame, type SaveSumma
 
 const TAB_ID = Math.random().toString(36).slice(2);
 type SyncMessage = { type: 'saved'; saveId: string; revision: number; from: string } | { type: 'list'; from: string };
-const channel: BroadcastChannel | null = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('calcio-gm-sync');
+const channel: BroadcastChannel | null = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('calcio-agent-sync');
 
 function broadcast(msg: SyncMessage): void {
   try {
@@ -34,7 +35,7 @@ let localQueue: Promise<unknown> = Promise.resolve();
 
 function withLock<T>(saveId: string, fn: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
-  if (locks?.request) return locks.request(`calcio-gm:${saveId}`, fn) as Promise<T>;
+  if (locks?.request) return locks.request(`calcio-agent:${saveId}`, fn) as Promise<T>;
   const run = localQueue.then(fn, fn);
   localQueue = run.catch(() => undefined);
   return run;
@@ -42,7 +43,7 @@ function withLock<T>(saveId: string, fn: () => Promise<T>): Promise<T> {
 
 const revisionOf = (g: GameState): number => g.meta.revision ?? 0;
 
-const LAST_SAVE_KEY = 'calcio-gm:last-save';
+const LAST_SAVE_KEY = 'calcio-agent:last-save';
 
 function rememberLastSave(id: string | null): void {
   try {
@@ -65,10 +66,11 @@ function summaryOf(game: GameState): SaveSummary {
   return {
     saveId: game.meta.saveId,
     saveName: game.meta.saveName,
-    managerName: game.meta.managerName,
-    teamName: game.teams[game.meta.userTeamId].name,
+    agentName: agentName(game.agent),
+    level: agentLevel(game.agent).id,
+    clients: game.agent.mandates.length,
     season: game.meta.season,
-    nextRound: nextRound(game),
+    week: game.meta.week,
     updatedAt: game.meta.updatedAt,
     revision: revisionOf(game),
   };
@@ -101,23 +103,21 @@ interface GameStore {
   error: string | null;
 
   refreshSaves(): Promise<void>;
-  startNewGame(opts: { seed?: string; managerName: string; userTeamId: number }): Promise<void>;
+  startNewGame(opts: { seed?: string; agent: NewAgentOptions }): Promise<void>;
   loadGame(saveId: string): Promise<boolean>;
   closeGame(): void;
   deleteSave(saveId: string): Promise<void>;
-  /** Plays the next round and saves. Returns the round played (null at season end). */
-  playNextRound(): Promise<number | null>;
-  playToEnd(): Promise<void>;
-  /** Plays matchdays until a transfer window opens (or the season ends). */
-  playToMarket(): Promise<void>;
-  setTactics(tactics: Tactics): Promise<void>;
+  /** Moves the game forward one week and saves. */
+  playWeek(): Promise<WeekReport | null>;
+  /** Moves forward until something needs the agent (a message, a market window, the end of the season). */
+  playToEvent(): Promise<WeekReport | null>;
   /** Runs an engine operation on the current game, then saves. */
   mutate<T>(fn: (game: GameState) => T): Promise<T>;
   /** Stores a copy of the current game in a new slot (the current one stays open). */
   saveCopy(name: string): Promise<void>;
-  /** JSON text of a save (the current game if no id is given). */
+  /** Compact JSON text of a save (the current game if no id is given). */
   exportSave(saveId?: string): Promise<{ name: string; json: string } | null>;
-  /** Imports a JSON save as a new slot. Throws SaveFormatError on bad files. */
+  /** Imports the text of a save (compact or plain) as a new slot. Throws SaveFormatError on bad files. */
   importSave(json: string): Promise<string>;
   /** Saves the current game (also bumps rev). */
   save(): Promise<void>;
@@ -144,12 +144,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ saves: await listSaves() });
   },
 
-  async startNewGame({ seed, managerName, userTeamId }) {
+  async startNewGame({ seed, agent }) {
     const now = Date.now();
     const game = createGame({
       seed: seed?.trim() || randomSeed(),
-      managerName: managerName.trim() || 'Direttore sportivo',
-      userTeamId,
+      agent,
       saveId: `save-${now.toString(36)}`,
       now,
     });
@@ -192,26 +191,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return withLock(game.meta.saveId, () => reloadIfStale());
   },
 
-  async playNextRound() {
-    const { game, busy } = get();
-    if (!game || busy) return null;
-    set({ busy: { label: 'Simulazione fino alla prossima partita…' } });
-    try {
-      // Let the browser paint the busy indicator before the synchronous work.
-      await new Promise((r) => setTimeout(r, 0));
-      return await transact((g) => playRound(g));
-    } finally {
-      set({ busy: null });
-    }
-  },
-
-  async playToEnd() {
-    await playUntil(() => false);
-  },
-
-  async playToMarket() {
-    await playUntil((g) => windowStatus(g).open);
-  },
+  playWeek: () => advance(() => true),
+  playToEvent: () => advance((r, opened) => r.seasonEnded || r.messages > 0 || opened),
 
   async mutate(fn) {
     return transact(fn);
@@ -234,7 +215,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   async exportSave(saveId) {
     const game = saveId ? await readGame(saveId) : get().game;
     if (!game) return null;
-    return { name: game.meta.saveName, json: serializeSave(game) };
+    return { name: game.meta.saveName, json: packSave(game) };
   },
 
   async importSave(json) {
@@ -249,13 +230,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     broadcast({ type: 'list', from: TAB_ID });
     await get().refreshSaves();
     return game.meta.saveId;
-  },
-
-  async setTactics(tactics) {
-    if (!get().game) return;
-    await transact((g) => {
-      g.teams[g.meta.userTeamId].tactics = tactics;
-    });
   },
 }));
 
@@ -287,29 +261,30 @@ async function reloadIfStale(): Promise<boolean> {
   return true;
 }
 
-/** Runs `fn` on the latest version of the current game, then saves it. */
-/** Plays matchdays (one transaction each, with a progress bar) until `stop` or the end of the season. */
-async function playUntil(stop: (g: GameState) => boolean): Promise<void> {
+/** Plays weeks (one transaction each) until `stop` says so. */
+async function advance(stop: (r: WeekReport, windowOpened: boolean) => boolean): Promise<WeekReport | null> {
   const { get, set } = storeApi();
-  const { game, busy } = get();
-  if (!game || busy) return;
-  const first = nextDay(game);
-  if (first === null || stop(game)) return;
+  if (!get().game || get().busy || get().game?.agent.over) return null;
   try {
     for (;;) {
-      const d = nextDay(get().game!);
-      if (d === null) break;
-      set({ busy: { label: `Simulazione giornata ${Math.floor(d)} di ${SEASON_DAYS}…`, progress: (d - first) / (SEASON_DAYS - first + 1) } });
+      const g = get().game!;
+      const last = g.meta.week === CALENDAR.weeksPerYear;
+      set({ busy: { label: last ? 'Ultima giornata, premi e bilanci della stagione…' : `Settimana ${g.meta.week} di ${CALENDAR.weeksPerYear}…`, progress: g.meta.week / CALENDAR.weeksPerYear } });
+      // Let the browser paint the busy indicator before the synchronous work.
       await new Promise((res) => setTimeout(res, 0));
-      // One transaction per matchday: actions from other tabs fit in between.
-      const played = await transact((g) => (nextDay(g) === null ? null : playDay(g)));
-      if (played === null || stop(get().game!)) break;
+      const { report, opened } = await transact((game) => {
+        const before = isWindowOpen(game);
+        const report = advanceWeek(game);
+        return { report, opened: !before && isWindowOpen(game) };
+      });
+      if (stop(report, opened) || get().game?.agent.over) return report;
     }
   } finally {
     set({ busy: null });
   }
 }
 
+/** Runs `fn` on the latest version of the current game, then saves it. */
 async function transact<T>(fn: (game: GameState) => T): Promise<T> {
   const { get } = storeApi();
   const current = get().game;

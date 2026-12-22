@@ -1,98 +1,80 @@
 import { Download, Monitor, Moon, Play, RefreshCw, Sun, Trash2, Upload } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { autoTactics } from '../../engine/ai/lineup';
+import { useEffect, useState } from 'react';
+import { DEFAULT_AGENT, startingProfile, type NewAgentOptions } from '../../engine/agent/agent';
+import { AGENT } from '../../engine/config';
+import { REGION_BY_ID, REGIONS } from '../../engine/generator/regions';
 import { LEAGUES } from '../../engine/leagues/leagues';
-import { REGION_BY_ID } from '../../engine/generator/regions';
-import { Flag } from '../components/Flag';
-import { generateWorld } from '../../engine/generator/world';
-import { playerOvr } from '../../engine/ratings';
 import { randomSeed } from '../../engine/rng';
-import type { Player } from '../../engine/types';
+import { AGENT_BACKGROUNDS, type AgentBackground } from '../../engine/types';
+import { countOldSaves } from '../../store/db';
 import { useGameStore } from '../../store/gameStore';
-import { Crest } from '../components/Crest';
-import { Face } from '../components/Face';
 import { Card } from '../components/Page';
-import { downloadText, saveFileName } from '../download';
-import { money, seasonLabel } from '../format';
+import { downloadSave, readSaveFile } from '../download';
+import { BACKGROUND_LABEL, euro, LEVEL_LABEL, seasonLabel } from '../format';
 import { navigate } from '../router';
 import { useTheme } from '../theme';
+import { SkillBars } from './Agent';
 
-const TIER_LABEL: Record<number, string> = { 1: 'Big', 2: 'Ambiziosa', 3: 'Media', 4: 'Provinciale' };
-
-function stars(x: number): string {
-  const n = Math.max(1, Math.min(5, Math.round(x)));
-  return '★'.repeat(n) + '☆'.repeat(5 - n);
-}
+const BACKGROUND_HELP: Record<AgentBackground, string> = {
+  exCalciatore: 'Riconosce i giocatori a occhio e sa parlare con loro. Conosce poco le leggi.',
+  avvocato: 'Esperto di contratti: tratta bene e rassicura le famiglie. Capisce meno di campo.',
+  commerciale: 'Sa vendere e trattare, e tornerà utile con gli sponsor. Valuta male i giocatori.',
+  giornalista: 'Conosce tutti: più club rispondono alle sue chiamate. Tratta peggio.',
+};
 
 export function Home() {
   const saves = useGameStore((s) => s.saves);
   const { refreshSaves, loadGame, deleteSave, startNewGame, exportSave, importSave } = useGameStore.getState();
   const [theme, setTheme] = useTheme();
-  const [manager, setManager] = useState('');
+  const [form, setForm] = useState<NewAgentOptions>({ ...DEFAULT_AGENT, firstName: '', lastName: '' });
   const [seed, setSeed] = useState(() => randomSeed());
-  const [teamId, setTeamId] = useState<number | null>(null);
-  const [leagueId, setLeagueId] = useState('it1');
+  const [oldSaves, setOldSaves] = useState(0);
   const [starting, setStarting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshSaves();
+    void countOldSaves().then(setOldSaves);
   }, [refreshSaves]);
 
-  // The world depends only on the seed: preview it to choose a team.
-  const preview = useMemo(() => {
-    const world = generateWorld(seed.trim() || 'vuoto');
-    const rows = world.teams.filter((t) => t.leagueId === leagueId).map((t) => {
-      const squad = Object.values(world.players).filter((p) => p.teamId === t.id && p.squad === 'senior');
-      const xi = autoTactics(squad, '4-4-2', true)
-        .lineup.map((id) => world.players[id!])
-        .filter((p): p is Player => !!p);
-      const ovr = xi.reduce((s, p) => s + playerOvr(p), 0) / xi.length;
-      const star = [...squad].sort((a, b) => playerOvr(b) - playerOvr(a))[0];
-      return { team: t, ovr, star };
-    });
-    // Stars compare clubs across all leagues: 5 = the best top-flight clubs.
-    const [lo, hi] = [52, 82];
-    return { season: world.season, rows: rows.map((r) => ({ ...r, stars: Math.max(0.5, Math.min(5, (5 * (r.ovr - lo)) / (hi - lo))) })) };
-  }, [seed, leagueId]);
+  const change = (patch: Partial<NewAgentOptions>) => setForm((f) => ({ ...f, ...patch }));
+  const ready = form.firstName.trim() !== '' && form.lastName.trim() !== '';
+  const profile = startingProfile(form.background);
 
   const start = async () => {
-    if (teamId === null) return;
+    if (!ready) return;
     setStarting(true);
-    await startNewGame({ seed: seed.trim() || randomSeed(), managerName: manager, userTeamId: teamId });
+    // Let the button show its state before the world is generated.
+    await new Promise((r) => setTimeout(r, 0));
+    // Before the save ends: the user may already have opened another page.
     navigate('/');
+    await startNewGame({ seed: seed.trim() || randomSeed(), agent: form });
   };
   const doExport = async (saveId: string) => {
     const out = await exportSave(saveId);
-    if (out) downloadText(saveFileName(out.name), out.json);
+    if (out) await downloadSave(out.name, out.json);
   };
   const doImport = async (file: File | undefined) => {
     if (!file) return;
     try {
-      await importSave(await file.text());
+      await importSave(await readSaveFile(file));
       setImportMsg(`Importato "${file.name}".`);
     } catch (e) {
       setImportMsg(`Importazione non riuscita: ${(e as Error).message}`);
     }
   };
-  const selected = preview.rows.find((r) => r.team.id === teamId);
 
   return (
     <div className="landing">
       <div className="landing-hero">
         <div style={{ flex: 1, minWidth: 280 }}>
           <span className="chip green" style={{ marginBottom: 14 }}>
-            Manageriale di calcio · {LEAGUES.length} campionati in 10 paesi
+            Carriera da procuratore · {LEAGUES.length} campionati in {new Set(LEAGUES.map((l) => l.country)).size} paesi
           </span>
           <h1>
-            CALCIO<span>GM</span>
+            CALCIO<span>AGENT</span>
           </h1>
-          <p>Prendi le redini di un club: costruisci la rosa, scopri talenti nel vivaio, tratta sul mercato, fai crescere lo stadio e conquista lo scudetto, stagione dopo stagione.</p>
-        </div>
-        <div className="row" style={{ gap: 4 }}>
-          {preview.rows.slice(0, 6).map((r) => (
-            <Crest key={r.team.id} team={r.team} size={44} />
-          ))}
+          <p>Parti senza soldi e senza nome: trova giocatori nelle serie minori, ottieni la loro fiducia, tratta i loro contratti e fai crescere la tua agenzia.</p>
         </div>
         <div className="theme-row tabs" role="group" aria-label="Tema">
           <button className={theme === 'light' ? 'active' : ''} onClick={() => setTheme('light')} aria-label="Tema chiaro">
@@ -108,14 +90,19 @@ export function Home() {
       </div>
 
       <div className="landing-body">
+        {oldSaves > 0 && (
+          <div className="notice warn" data-testid="old-saves">
+            In questo browser {oldSaves === 1 ? 'c’è un salvataggio' : `ci sono ${oldSaves} salvataggi`} del vecchio gioco da direttore sportivo. Non {oldSaves === 1 ? 'può essere aperto' : 'possono essere aperti'} in Calcio Agent; non {oldSaves === 1 ? 'è stato cancellato' : 'sono stati cancellati'}.
+          </div>
+        )}
         <Card
           title="Partite salvate"
           action={
             <label className="row" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
-              <Upload size={15} /> Importa JSON
+              <Upload size={15} /> Importa
               <input
                 type="file"
-                accept="application/json,.json"
+                accept="application/json,application/gzip,.json,.gz"
                 data-testid="import"
                 style={{ display: 'none' }}
                 onChange={(e) => {
@@ -138,10 +125,10 @@ export function Home() {
                     <tr key={s.saveId}>
                       <td>
                         <b>{s.saveName}</b>
-                        <div className="muted small">{s.teamName}</div>
+                        <div className="muted small">{LEVEL_LABEL[s.level]} · {s.clients} assistiti</div>
                       </td>
                       <td>
-                        Stagione {seasonLabel(s.season)} · {s.nextRound === null ? 'pausa o fine campionato' : `giornata ${s.nextRound}`}
+                        Stagione {seasonLabel(s.season)} · settimana {s.week}
                       </td>
                       <td className="muted small">{new Date(s.updatedAt).toLocaleString('it-IT')}</td>
                       <td className="actions">
@@ -155,7 +142,7 @@ export function Home() {
                           >
                             <Play size={13} /> Carica
                           </button>
-                          <button className="btn-sm" onClick={() => void doExport(s.saveId)} title="Esporta JSON">
+                          <button className="btn-sm" onClick={() => void doExport(s.saveId)} title="Esporta in un file">
                             <Download size={13} /> Esporta
                           </button>
                           <button
@@ -178,11 +165,75 @@ export function Home() {
         </Card>
 
         <Card title="Nuova carriera">
-          <div className="form-row" style={{ marginBottom: 14 }}>
+          <div className="form-row" style={{ marginBottom: 18 }}>
             <label className="field">
-              Nome del direttore sportivo
-              <input value={manager} onChange={(e) => setManager(e.target.value)} placeholder="Direttore sportivo" maxLength={40} />
+              Nome
+              <input value={form.firstName} onChange={(e) => change({ firstName: e.target.value })} maxLength={20} data-testid="first-name" />
             </label>
+            <label className="field">
+              Cognome
+              <input value={form.lastName} onChange={(e) => change({ lastName: e.target.value })} maxLength={24} data-testid="last-name" />
+            </label>
+            <label className="field">
+              Età: {form.age} anni
+              <input type="range" min={AGENT.ageMin} max={AGENT.ageMax} value={form.age} onChange={(e) => change({ age: Number(e.target.value) })} aria-label="Età" />
+            </label>
+            <label className="field">
+              Nazionalità
+              <select value={form.regionId} onChange={(e) => change({ regionId: e.target.value })}>
+                {[...REGIONS]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field">
+              Città di partenza
+              <select
+                value={`${form.country}:${form.city}`}
+                onChange={(e) => {
+                  const [country, city] = e.target.value.split(':');
+                  change({ country, city });
+                }}
+                data-testid="city"
+              >
+                {Object.entries(AGENT.cities).map(([c, cities]) => (
+                  <optgroup key={c} label={REGION_BY_ID[c]?.name}>
+                    {cities.map(([city]) => (
+                      <option key={city} value={`${c}:${city}`}>
+                        {city}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="muted small">All’inizio lavori solo nel paese della tua città; i giocatori e i club vicini sono più facili da convincere.</p>
+          <div className="grid grid-2">
+            <div className="stack" style={{ gap: 10 }} data-testid="backgrounds">
+              <b>Il tuo passato</b>
+              {AGENT_BACKGROUNDS.map((b) => (
+                <button key={b} className={`club-option ${form.background === b ? 'selected' : ''}`} aria-pressed={form.background === b} onClick={() => change({ background: b })}>
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span className="co-name">{BACKGROUND_LABEL[b]}</span>
+                    <span className="co-sub">{BACKGROUND_HELP[b]}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div>
+              <b>Le tue abilità</b>
+              <SkillBars skills={profile.skills} />
+              <p className="small">
+                Parti con <b>{euro(profile.cash)}</b> e reputazione <b>{profile.reputation}</b> su 100.
+              </p>
+            </div>
+          </div>
+          <div className="form-row" style={{ marginTop: 18, alignItems: 'flex-end' }}>
             <label className="field">
               Seed del mondo (facoltativo)
               <span className="row">
@@ -193,57 +244,10 @@ export function Home() {
               </span>
             </label>
             <span className="spacer" />
-            <div className="row" style={{ alignSelf: 'flex-end' }}>
-              {selected && (
-                <span className="row muted small">
-                  <Face player={selected.star} season={preview.season} colors={selected.team.colors} size={34} /> Stella: {selected.star.firstName} {selected.star.lastName} ({playerOvr(selected.star)})
-                </span>
-              )}
-              <button className="btn-primary btn-lg" disabled={teamId === null || starting} onClick={() => void start()} data-testid="start">
-                {starting ? 'Creazione…' : 'Inizia la carriera'}
-              </button>
-            </div>
-          </div>
-          <p className="muted small">Lo stesso seed genera sempre gli stessi giocatori. Scegli il campionato e il tuo club:</p>
-          <div className="league-choice" data-testid="league-choice">
-            {[...new Set(LEAGUES.map((l) => l.country))].map((c) => (
-              <div key={c} className="league-country">
-                <span className="row small muted" style={{ gap: 6 }}>
-                  <Flag regionId={c} size={18} /> {REGION_BY_ID[c]?.name}
-                </span>
-                <div className="row" style={{ gap: 4 }}>
-                  {LEAGUES.filter((l) => l.country === c).map((l) => (
-                    <button
-                      key={l.id}
-                      className={`btn-sm ${leagueId === l.id ? 'btn-primary' : ''}`}
-                      onClick={() => {
-                        setLeagueId(l.id);
-                        setTeamId(null);
-                      }}
-                    >
-                      {l.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="club-grid" data-testid="team-choice">
-            {preview.rows.map(({ team, stars: st }) => (
-              <button key={team.id} className={`club-option ${teamId === team.id ? 'selected' : ''}`} onClick={() => setTeamId(team.id)} aria-pressed={teamId === team.id}>
-                <Crest team={team} size={42} />
-                <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                  <span className="co-name">{team.name}</span>
-                  <span className="stars" title={`Forza ${st.toFixed(1)} / 5`}>
-                    {stars(st)}
-                  </span>
-                  <span className="co-sub">
-                    {TIER_LABEL[team.tier]}
-                    {team.group ? ` · Girone ${team.group}` : ''} · cassa {money(team.finances.cash)}
-                  </span>
-                </span>
-              </button>
-            ))}
+            {!ready && <span className="muted small">Scrivi nome e cognome per iniziare.</span>}
+            <button className="btn-primary btn-lg" disabled={!ready || starting} onClick={() => void start()} data-testid="start">
+              {starting ? 'Creazione…' : 'Inizia la carriera'}
+            </button>
           </div>
         </Card>
       </div>

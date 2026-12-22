@@ -1,14 +1,19 @@
 import { coachBoost, coachCards, coachTactics, teamCoach } from '../coach/coach';
+import { COACH } from '../config';
 import type { GameState, Player, Tactics, Team } from '../types';
 import type { MatchSideInput, UnitBoost } from './simulate';
 
 /**
- * Tactics actually used for the next match: chosen by the club's coach
- * (formation, starting XI, bench and style), for every club including the
- * user's (the user is the sporting director).
+ * Tactics actually used for the next match, chosen by the club's coach
+ * (formation, starting XI, bench and style). He reconsiders every formation
+ * now and then; in the other matches he picks among the current one and his
+ * favourites (much cheaper, with hundreds of clubs).
  */
-export function matchTactics(state: Pick<GameState, 'coaches' | 'teams'>, team: Team, squad: Player[]): Tactics {
-  return coachTactics(state, team, squad);
+export function matchTactics(state: Pick<GameState, 'coaches' | 'teams' | 'meta'>, team: Team, squad: Player[]): Tactics {
+  const review = (state.meta.marketDay + team.id) % COACH.formationReviewDays === 0;
+  if (review) return coachTactics(state, team, squad);
+  const options = new Set([team.tactics.formation, ...(teamCoach(state, team.id)?.formations ?? [])]);
+  return coachTactics(state, team, squad, [...options]);
 }
 
 export function sideFromTactics(teamId: number, tactics: Tactics, players: Record<number, Player>): MatchSideInput {

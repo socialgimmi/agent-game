@@ -13,7 +13,8 @@ const WEIGHT_LIST = Object.fromEntries(
 /** Overall rating for a set of attributes played in a given position. */
 export function computeOvr(attrs: Attributes, pos: Position): number {
   let sum = 0;
-  for (const [key, w] of WEIGHT_LIST[pos]) sum += attrs[key] * w;
+  const list = WEIGHT_LIST[pos];
+  for (let i = 0; i < list.length; i++) sum += attrs[list[i][0]] * list[i][1];
   return Math.round(sum);
 }
 
@@ -47,7 +48,7 @@ export function ageOf(p: Pick<Player, 'birthYear'>, season: number): number {
 /** Rounds money to 2 significant-ish digits, to look like real figures. */
 export function roundMoney(x: number): number {
   if (x <= 0) return 0;
-  const magnitude = Math.pow(10, Math.max(3, Math.floor(Math.log10(x)) - 1));
+  const magnitude = Math.pow(10, Math.max(2, Math.floor(Math.log10(x)) - 1));
   return Math.round(x / magnitude) * magnitude;
 }
 
@@ -70,9 +71,17 @@ export function salaryDemand(ovr: number, age: number, factor = 1): number {
   if (age >= 30) s *= 1 + ECONOMY.salaryVeteranBonus;
   if (age <= 19) s *= 0.6;
   s *= factor;
-  return roundMoney(Math.max(ECONOMY.absoluteMinSalary, ECONOMY.minSalary * factor, s));
+  return roundMoney(Math.max(ECONOMY.absoluteMinSalary, Math.hypot(ECONOMY.minSalary * factor, s)));
 }
 
 export function updateValue(p: Player, season: number, factor = 1): void {
   p.value = marketValue(playerOvr(p), p.potential, ageOf(p, season), factor);
+}
+
+/** Players from the strongest to the weakest (each OVR is computed once). */
+export function strongestFirst(players: readonly Player[]): Player[] {
+  return players
+    .map((p) => ({ p, ovr: playerOvr(p) }))
+    .sort((a, b) => b.ovr - a.ovr)
+    .map((x) => x.p);
 }

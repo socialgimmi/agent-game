@@ -3,8 +3,8 @@
  * applying its consequences (statistics, injuries, suspensions, fitness,
  * money, academy training, market) to the game state.
  *
- * The user's league is simulated with the full engine (commentary, viewable
- * matches); the other leagues with the quick engine.
+ * Matches of the clubs where the agent's clients play are simulated with the
+ * full engine (commentary, viewable matches); the others with the quick one.
  *
  * These functions MUTATE the state they receive.
  */
@@ -13,45 +13,29 @@ import { FATIGUE, FINANCE, MATCH, TRAINING } from '../config';
 import { advanceEurope, euroMatchMoney, isEuroComp, settleTie } from '../europe/europe';
 import { formFactor, processDayFinances } from '../finance/finance';
 import { internationalBreak, winterTournament } from '../intl/intl';
-import { fatigueMultiplier, injuryMultiplier, practiseFormation, recoveryBonus, trainFirstTeams, unitBoost } from '../training/training';
+import { practiseFormation, unitBoost } from '../training/training';
 import { SEASON_DAYS } from '../leagues/leagues';
 import { cpuMarketDay } from '../market/cpu';
 import { matchTactics, sideFromTactics, withCoach } from '../match/prepare';
 import { coachInjury, coachRecovery, styleFatigue, teamCoach } from '../coach/coach';
 import { cpuCoachReview, recordCoachResult } from '../coach/market';
 import { advanceCups, cupMatchMoney, isCupComp, settleCupTie } from '../cup/cup';
-import { checkCelebrations } from '../season/review';
 import { quickSimulateMatch } from '../match/quick';
 import { simulateMatch } from '../match/simulate';
 import { Rng } from '../rng';
 import type { Fixture, GameState, MatchResult, Player, PlayerMatchLine, PlayerSeasonStats, StandingRow } from '../types';
 import { trainAcademies } from '../youth/academy';
-import { squadOf, teamCompetition } from './game';
+import { clientsOf } from '../agent/agent';
+import { squadOf } from './game';
 import { computeStandings } from './standings';
 
-/** Competition the user's club plays in this season. */
-export function userCompetition(state: GameState): string {
-  return teamCompetition(state.teams[state.meta.userTeamId]);
-}
-
-/** Fixtures of the current season, of one competition (default: the user's). */
-export function seasonFixtures(state: GameState, competitionId: string = userCompetition(state)): Fixture[] {
+/** Fixtures of the current season, of one competition. */
+export function seasonFixtures(state: GameState, competitionId: string): Fixture[] {
   return state.fixtures.filter((f) => f.season === state.meta.season && f.competitionId === competitionId);
 }
 
-/** Next unplayed fixture of the user's club in any competition (league or European). */
-export function nextUserFixture(state: GameState): Fixture | null {
-  const userId = state.meta.userTeamId;
-  let best: Fixture | null = null;
-  for (const f of state.fixtures) {
-    if (f.season !== state.meta.season || f.result !== null || (f.homeId !== userId && f.awayId !== userId)) continue;
-    if (!best || f.day < best.day) best = f;
-  }
-  return best;
-}
-
-/** Next round of a competition (default: the user's), or null when it is over. */
-export function nextRound(state: GameState, competitionId?: string): number | null {
+/** Next round of a competition, or null when it is over. */
+export function nextRound(state: GameState, competitionId: string): number | null {
   let min: number | null = null;
   for (const f of seasonFixtures(state, competitionId)) {
     if (f.result === null && (min === null || f.round < min)) min = f.round;
@@ -59,7 +43,7 @@ export function nextRound(state: GameState, competitionId?: string): number | nu
   return min;
 }
 
-export function totalRounds(state: GameState, competitionId?: string): number {
+export function totalRounds(state: GameState, competitionId: string): number {
   return seasonFixtures(state, competitionId).reduce((m, f) => Math.max(m, f.round), 0);
 }
 
@@ -135,7 +119,7 @@ export function matchFatigue(p: Player, minutes: number): number {
 /** Applies one match result to fixture, results archive and players. */
 export function applyResult(state: GameState, fixture: Fixture, result: MatchResult, rng: Rng, keepReport = true): void {
   fixture.result = { homeGoals: result.homeGoals, awayGoals: result.awayGoals };
-  // Detailed reports are kept for the user's matches and league only (they are large).
+  // Detailed reports are kept for the clubs of the agent's clients only (they are large).
   if (keepReport) state.results[fixture.id] = result;
   // European competitions have their own disciplinary count: yellow cards do not add up with the league ones.
   const euro = isEuroComp(fixture.competitionId);
@@ -145,7 +129,7 @@ export function applyResult(state: GameState, fixture: Fixture, result: MatchRes
     if (!p) continue;
     addLine(p, line, result);
     const team = state.teams[line.teamId];
-    p.fitness = Math.max(0, p.fitness - matchFatigue(p, line.minutes) * fatigueMultiplier(team) * styleFatigue(team?.tactics.style));
+    p.fitness = Math.max(0, p.fitness - matchFatigue(p, line.minutes) * styleFatigue(team?.tactics.style));
 
     // Discipline: a red card means a ban (one match for a second yellow);
     // otherwise yellow cards accumulate towards a one-match ban.
@@ -191,7 +175,7 @@ export function passRound(state: GameState, teamsPlayed?: Set<number>): void {
 
 /**
  * Rest after the day: everyone recovers some fitness (more with a good
- * training centre, less with hard training). `share` is the part of a full
+ * training centre). `share` is the part of a full
  * rest period until the next matchday (0.5 between a weekend and a midweek
  * European night).
  */
@@ -200,7 +184,7 @@ export function recover(state: GameState, share = 1): void {
     if (p.retired) continue;
     const team = p.teamId !== null ? state.teams[p.teamId] : undefined;
     const level = team ? team.finances.trainingLevel : 1;
-    const gain = FATIGUE.recoveryPerRound + FINANCE.trainingRecoveryBonus * (level - 1) + recoveryBonus(team) + (team ? coachRecovery(teamCoach(state, team.id)) : 0);
+    const gain = FATIGUE.recoveryPerRound + FINANCE.trainingRecoveryBonus * (level - 1) + (team ? coachRecovery(teamCoach(state, team.id)) : 0);
     p.fitness = Math.min(100, p.fitness + gain * share);
     if (p.injury) p.fitness = Math.max(p.fitness, FATIGUE.minFitness);
   }
@@ -208,7 +192,7 @@ export function recover(state: GameState, share = 1): void {
 
 function injuryFactor(state: GameState, teamId: number): number {
   const team = state.teams[teamId];
-  return Math.max(0.5, 1 - FINANCE.trainingInjuryReduction * (team.finances.trainingLevel - 1)) * injuryMultiplier(team) * coachInjury(teamCoach(state, teamId));
+  return Math.max(0.5, 1 - FINANCE.trainingInjuryReduction * (team.finances.trainingLevel - 1)) * coachInjury(teamCoach(state, teamId));
 }
 
 /** Plays every fixture of the next matchday. Returns the day played, or null at the end. */
@@ -216,12 +200,11 @@ export function playDay(state: GameState): number | null {
   const day = nextDay(state);
   if (day === null) return null;
   const fixtures = state.fixtures.filter((f) => f.season === state.meta.season && f.day === day && f.result === null);
-  const userId = state.meta.userTeamId;
-  const userComp = userCompetition(state);
   // League matchdays are whole numbers; x.5 days are midweek European nights.
   const leagueDay = Number.isInteger(day);
-  // The user's league and every match of the user's club get the full engine and a report.
-  const detailed = (f: Fixture) => f.competitionId === userComp || f.homeId === userId || f.awayId === userId;
+  // The clubs of the agent's clients get the full engine and a report.
+  const followed = new Set(clientsOf(state).map((p) => p.teamId));
+  const detailed = (f: Fixture) => followed.has(f.homeId) || followed.has(f.awayId);
 
   // 1. Pick lineups and simulate (on the state as it is before the day).
   const played: { fixture: Fixture; result: MatchResult; rng: Rng }[] = [];
@@ -275,11 +258,10 @@ export function playDay(state: GameState): number | null {
     cupMatchMoney(state, fixture, formOf);
   }
 
-  // 5. Training sessions (academies and first teams), international breaks, Africa Cup.
+  // 5. Academy training sessions, international breaks, Africa Cup.
   if (leagueDay && day % TRAINING.everyRounds === 0) {
     const sessions = Math.max(1, Math.floor(SEASON_DAYS / TRAINING.everyRounds));
     trainAcademies(state, Rng.fromSeed(`${state.meta.seed}:training:${state.meta.season}:${day}`), sessions);
-    trainFirstTeams(state, Rng.fromSeed(`${state.meta.seed}:team-training:${state.meta.season}:${day}`), sessions);
   }
   if (leagueDay) {
     internationalBreak(state, day);
@@ -287,37 +269,18 @@ export function playDay(state: GameState): number | null {
     // CPU clubs well below expectations may change coach.
     cpuCoachReview(state, day);
   }
-  // Trophies won by the user's club today (league title clinched, cup finals).
-  checkCelebrations(state, played.map((x) => x.fixture));
 
   // 6. Rest until the next day (half a rest before/after a midweek night).
   const next = nextDay(state);
   recover(state, next === null ? 1 : Math.max(0.5, Math.min(1, next - day)));
   if (next === null) state.meta.phase = 'seasonOver';
 
-  // 7. Transfer market day (only while a window is open; offers expire otherwise).
+  // 7. Transfer market day (only while a window is open).
   if (leagueDay) {
     state.meta.marketDay++;
     cpuMarketDay(state, Rng.fromSeed(`${state.meta.seed}:market:${state.meta.season}:${state.meta.marketDay}`));
   }
   return day;
-}
-
-/**
- * Plays matchdays until the user's club has played its next match (league or
- * European). Returns that fixture's id, or null when the user's season is
- * over (the other competitions are then completed too).
- */
-export function playRound(state: GameState): number | null {
-  const target = nextUserFixture(state);
-  if (target === null) {
-    while (playDay(state) !== null);
-    return null;
-  }
-  while (target.result === null) {
-    if (playDay(state) === null) break;
-  }
-  return target.id;
 }
 
 /** Plays all remaining matchdays of the season. Returns how many were played. */

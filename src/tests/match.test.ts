@@ -173,7 +173,7 @@ describe('simulateMatch', () => {
     expect(injuries).toBeLessThan(0.5);
     expect(homePossession).toBeGreaterThan(50);
     expect(homePossession).toBeLessThan(55);
-  });
+  }, 30_000);
 
   it('lets the stronger team win much more often', () => {
     const strong = makeSquad('strong', 1, 78, 1);

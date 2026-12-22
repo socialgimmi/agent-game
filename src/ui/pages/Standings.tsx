@@ -6,11 +6,11 @@ import { Bracket } from '../components/Bracket';
 import { Card, PageHead } from '../components/Page';
 import { StandingsTable } from '../components/StandingsTable';
 import { seasonLabel } from '../format';
-import { competitionName, LeaguePicker, userCompetitionId } from '../leagues';
+import { competitionName, LeaguePicker, homeCompetitionId } from '../leagues';
 
 export function Standings() {
   const game = useGame();
-  const [comp, setComp] = useState(() => userCompetitionId(game));
+  const [comp, setComp] = useState(() => homeCompetitionId(game));
   const current = computeStandings(game.teams, game.fixtures, comp, game.meta.season);
   // In the off-season the new calendar does not exist yet: show the last final table.
   const last = [...game.history].reverse().find((h) => h.competitionId === comp);

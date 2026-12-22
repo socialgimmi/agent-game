@@ -1,13 +1,14 @@
 import { cupRoundName, cupRounds, isCupComp } from '../../engine/cup/cup';
 import { EURO_BY_ID, isEuroComp, STAGE_LABEL } from '../../engine/europe/europe';
 import type { Fixture, GameState } from '../../engine/types';
+import { clientTeams } from '../leagues';
 import { href } from '../router';
 import { TeamLink } from './Links';
 
 /** One line of the calendar: home - score - away, linking to the match. */
 export function FixtureRow({ game, fixture, showRound }: { game: GameState; fixture: Fixture; showRound?: boolean }) {
-  const user = game.meta.userTeamId;
-  const mine = fixture.homeId === user || fixture.awayId === user;
+  const clubs = clientTeams(game);
+  const mine = clubs.has(fixture.homeId) || clubs.has(fixture.awayId);
   const r = fixture.result;
   return (
     <tr className={mine ? 'user-row' : undefined}>

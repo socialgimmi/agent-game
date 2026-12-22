@@ -1,5 +1,6 @@
 import { leagueOfCompetition, zonesOf, type Zone } from '../../engine/leagues/leagues';
 import type { GameState, StandingRow } from '../../engine/types';
+import { clientTeams } from '../leagues';
 import { FormChips } from './Badges';
 import { TeamLink } from './Links';
 
@@ -24,7 +25,7 @@ const ZONE_LABEL: Record<Exclude<Zone, null>, string> = {
 };
 
 export function StandingsTable({ game, table, only, compact, competitionId, zones, zoneLabels }: Props) {
-  const userId = game.meta.userTeamId;
+  const mine = clientTeams(game);
   const n = table.length;
   const zoneOf = zones ?? (competitionId ? zonesOf(leagueOfCompetition(competitionId)) : null);
   const rows = table.map((r, i) => ({ r, pos: i + 1 })).filter((_, i) => !only || only.includes(i));
@@ -52,7 +53,7 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
         </thead>
         <tbody>
           {rows.map(({ r, pos }) => (
-            <tr key={r.teamId} className={r.teamId === userId ? 'user-row' : undefined}>
+            <tr key={r.teamId} className={mine.has(r.teamId) ? 'user-row' : undefined}>
               <td className="num">
                 {(() => {
                   const z = zoneOf?.(pos, n) ?? null;

@@ -93,6 +93,8 @@ export interface Contract {
   salary: number;
   /** Last season covered by the contract (inclusive). */
   expiresSeason: number;
+  /** Release clause: any club paying it gets the player. */
+  clause?: number;
 }
 
 export interface Injury {
@@ -122,6 +124,16 @@ export interface PlayerSeasonStats {
   ratingSum: number;
 }
 
+/** Compact totals of a player's older seasons (keeps saves small). */
+export interface OlderStats {
+  seasons: number;
+  appearances: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  ratingSum: number;
+}
+
 /** Snapshot taken at the end of each season, for the player's history page. */
 export interface RatingSnapshot {
   season: number;
@@ -132,10 +144,6 @@ export interface RatingSnapshot {
 
 /** First team or youth academy ("Primavera"). */
 export type SquadType = 'senior' | 'youth';
-
-/** Training emphasis for youth players. */
-export type TrainingFocus = 'bilanciato' | 'tecnica' | 'tiro' | 'difesa' | 'fisico' | 'portiere';
-export const TRAINING_FOCUSES: readonly TrainingFocus[] = ['bilanciato', 'tecnica', 'tiro', 'difesa', 'fisico', 'portiere'];
 
 export interface Loan {
   /** Club that owns the player and gets him back at the end of the loan. */
@@ -186,8 +194,12 @@ export interface Player {
   transferListed?: boolean;
   /** Set while the player is on loan at `teamId`. */
   loan?: Loan | null;
-  /** Youth players: training emphasis. */
-  trainingFocus?: TrainingFocus;
+  /** Promoted from the academy: his first professional contract is still to be agreed with the agent. */
+  firstPro?: boolean;
+  /** Agent representing the player: USER_AGENT, OTHER_AGENT, the id of a rival, or null/absent if he has none. */
+  agentId?: number | null;
+  /** Totals of the seasons too old to be kept line by line in `stats`. */
+  older?: OlderStats;
   /** Career moves (transfers, loans, releases), oldest first. */
   moves?: PlayerMove[];
   /** National team appearances and goals. */
@@ -343,47 +355,23 @@ export interface TeamFinances {
   /** Season-ticket price and holders for the current season. */
   seasonTicketPrice: number;
   seasonTicketHolders: number;
-  /** Main sponsor contract and the offers on the table (off-season). */
+  /** Main sponsor contract. */
   sponsor: SponsorDeal | null;
-  sponsorOffers: SponsorDeal[];
   /** Bank loan being repaid. */
   bankLoan: BankLoan | null;
   /** Extra TV money for a recently relegated club. */
   parachute: number;
   ledger: Ledger;
-  lastLedger: Ledger | null;
   /** TV rights of the current season (league distribution: equal share, merit, history). */
   tvDeal?: number;
   /** European income expected this season (for the board's budgets). */
   euroExpected?: number;
-  /** Share of expected revenue the club gives to wages (board default 0.95 of operating margin). */
-  wageShare?: number;
-  /** Season-by-season accounts (most recent last). */
-  years?: FinanceYear[];
-}
-
-/** Summary of one season's accounts. */
-export interface FinanceYear {
-  season: number;
-  revenue: number;
-  expenses: number;
-  wages: number;
-  transfersIn: number;
-  transfersOut: number;
-  cashEnd: number;
-  /** Wages / operating revenue. */
-  wageRatio: number;
-  /** Fine paid for breaking the financial fair play rules (0 = none). */
-  fine: number;
 }
 
 export interface SponsorDeal {
   name: string;
   /** Guaranteed money per season. */
   perSeason: number;
-  /** Bonus if the club finishes at or above `bonusPosition`. */
-  bonus: number;
-  bonusPosition: number;
   /** Last season covered. */
   untilSeason: number;
 }
@@ -424,31 +412,10 @@ export interface Team {
   tactics: Tactics;
   /** Results of the last seasons (most recent last), for TV money, budgets and European seeding. */
   record?: TeamSeasonRecord[];
-  /** First-team training plan. */
-  training?: TeamTraining;
   /** Formation familiarity ("affiatamento"), 0-100 per formation used. */
   familiarity?: Partial<Record<FormationId, number>>;
-  /** Youth scouting preferences. */
-  scouting?: YouthScouting;
   /** Head coach (every club always has one, possibly a caretaker). */
   coachId?: number | null;
-}
-
-export type TrainingIntensity = 'bassa' | 'normale' | 'alta';
-export type TeamTrainingFocus = 'bilanciato' | 'attacco' | 'difesa' | 'possesso' | 'fisico' | 'tattica';
-export const TRAINING_INTENSITIES: readonly TrainingIntensity[] = ['bassa', 'normale', 'alta'];
-export const TEAM_TRAINING_FOCUSES: readonly TeamTrainingFocus[] = ['bilanciato', 'attacco', 'difesa', 'possesso', 'fisico', 'tattica'];
-
-export interface TeamTraining {
-  intensity: TrainingIntensity;
-  focus: TeamTrainingFocus;
-}
-
-export interface YouthScouting {
-  /** Country scouted ('any' = everywhere, weighted to the home country). */
-  regionId: string;
-  /** Role looked for ('any' = all). */
-  role: Role | 'any';
 }
 
 /** How far a club went in a European competition. */
@@ -631,7 +598,6 @@ export interface SeasonSummary {
   leagueId: string;
   awards: SeasonAwards;
   table: StandingRow[];
-  userTeamId: number;
   promoted: number[];
   relegated: number[];
   playoffs: PlayoffRecord[];
@@ -647,52 +613,11 @@ export interface TransferRecord {
   loan?: 'start' | 'end';
 }
 
-export type OfferKind = 'transfer' | 'loan' | 'renewal' | 'free';
-export type OfferStatus = 'pending' | 'countered' | 'accepted' | 'rejected' | 'expired' | 'withdrawn';
-
-/**
- * A transfer negotiation. `buyerId` wants `playerId`, owned by `sellerId`.
- * Offers involving the user (as buyer or seller) are kept for the inbox;
- * CPU-to-CPU deals are concluded immediately and not stored here.
- */
-export interface TransferOffer {
-  id: number;
-  season: number;
-  kind: OfferKind;
-  playerId: number;
-  buyerId: number;
-  sellerId: number;
-  fee: number;
-  /** Yearly salary offered to the player (transfers). */
-  salary: number;
-  status: OfferStatus;
-  /** Price asked back by the other side. */
-  counterFee?: number;
-  /** A CPU club offering one of its players to the user. */
-  proposal?: boolean;
-  /** Market "day" counter when it was made; pending offers expire after a few. */
-  day: number;
-  /** Short explanation shown in the inbox (why rejected, etc.). */
-  note?: string;
-  /** Contract length proposed (transfers and renewals). */
-  years?: number;
-  /** Hidden: the other side's walk-away price (minimum to sell, maximum to buy). */
-  reserve?: number;
-  /** Hidden: the player's minimum acceptable salary. */
-  salaryReserve?: number;
-  /** Salary the player currently asks (shown). */
-  salaryAsk?: number;
-  /** Hidden: how many more rounds of haggling they accept. */
-  patience?: number;
-  /** Rounds of negotiation so far. */
-  rounds?: number;
-}
-
 export type SeasonPhase = 'regular' | 'seasonOver' | 'offseason';
 
-export type NewsKind = 'award' | 'retirement' | 'transfer' | 'contract' | 'youth' | 'progression' | 'info' | 'finance' | 'offer' | 'coach';
+export type NewsKind = 'award' | 'retirement' | 'transfer' | 'contract' | 'youth' | 'progression' | 'info' | 'coach' | 'rumor';
 
-/** A line of the club news feed (end of season summary, market moves...). */
+/** A line of the world's news feed (end of season summary, market moves...). */
 export interface NewsItem {
   season: number;
   kind: NewsKind;
@@ -707,11 +632,11 @@ export interface GameMeta {
   version: number;
   saveId: string;
   saveName: string;
-  managerName: string;
-  userTeamId: number;
   seed: string;
   season: number;
   phase: SeasonPhase;
+  /** Week of the agent's year, 1-52: summer weeks first, then one week per matchday. */
+  week: number;
   /** Market days elapsed (rounds in the season, market days in the off-season). */
   marketDay: number;
   createdAt: number;
@@ -736,8 +661,8 @@ export interface GameState {
   history: SeasonSummary[];
   transfers: TransferRecord[];
   news: NewsItem[];
-  offers: TransferOffer[];
-  nextOfferId: number;
+  /** The user: agent, clients, offers, accounts. */
+  agent: AgentState;
   /** Players the user is following. */
   shortlist: number[];
   /** Past European competitions (most recent last). */
@@ -751,8 +676,6 @@ export interface GameState {
   cups: CupSummary[];
   /** End-of-season reviews (most recent last). */
   reviews: SeasonReview[];
-  /** Trophies won by the user's club waiting to be celebrated in the UI. */
-  celebrations: Celebration[];
 }
 
 /** Final record of one national cup. */
@@ -768,48 +691,22 @@ export interface CupSummary {
   topScorer: { playerId: number; teamId: number; goals: number } | null;
 }
 
-/** A trophy to celebrate (user's club). */
-export interface Celebration {
-  id: number;
-  season: number;
-  kind: 'league' | 'cup' | 'europe';
-  name: string;
-  teamId: number;
-  /** Already shown to the user. */
-  shown?: boolean;
-}
-
-/** End-of-season review: every winner and the user's season. */
+/** End-of-season review: every winner and the agency's season. */
 export interface SeasonReview {
   season: number;
   leagues: { leagueId: string; competitionId: string; name: string; championId: number; runnerUpId: number | null; topScorer: SeasonAwards['topScorer'] }[];
   cups: { compId: string; name: string; winnerId: number; runnerUpId: number }[];
   europe: { compId: string; name: string; winnerId: number; runnerUpId: number }[];
   intl: { id: string; name: string; winnerId: string; runnerUpId: string }[];
-  user: {
-    teamId: number;
-    competitionId: string;
-    leagueName: string;
-    position: number;
-    size: number;
-    won: number;
-    drawn: number;
-    lost: number;
-    goalsFor: number;
-    goalsAgainst: number;
-    points: number;
-    outcome: string;
-    cup: string | null;
-    europe: string | null;
-    trophies: string[];
-    topScorer: { playerId: number; goals: number } | null;
-    bestPlayer: { playerId: number; rating: number } | null;
-    coachId: number | null;
-    revenue: number;
+  agent: {
+    clients: number;
+    deals: number;
+    income: number;
     expenses: number;
-    cashEnd: number;
-    arrivals: number;
-    departures: number;
+    cash: number;
+    reputation: number;
+    /** Best season among the clients (average rating). */
+    bestClient: { playerId: number; rating: number } | null;
   };
 }
 
@@ -876,4 +773,389 @@ export interface IntlState {
   /** Qualifying groups (current and previous season). */
   qualifiers: { compId: string; season: number; groups: { name: string; teams: string[] }[] }[];
   nextMatchId: number;
+}
+
+// ---------------------------------------------------------------------------
+// The agent (the user)
+// ---------------------------------------------------------------------------
+
+/** `Player.agentId` of the user's clients and of players represented by small agents without a name; rivals have ids from 1. */
+export const USER_AGENT = 0;
+export const OTHER_AGENT = -1;
+
+export type AgentBackground = 'exCalciatore' | 'avvocato' | 'commerciale' | 'giornalista';
+export const AGENT_BACKGROUNDS: readonly AgentBackground[] = ['exCalciatore', 'avvocato', 'commerciale', 'giornalista'];
+
+export type AgentSkillKey = 'negotiation' | 'scouting' | 'charisma' | 'legal' | 'marketing' | 'network';
+export const AGENT_SKILLS: readonly AgentSkillKey[] = ['negotiation', 'scouting', 'charisma', 'legal', 'marketing', 'network'];
+
+/** Right to represent a player, until the end of `expiresSeason`. */
+export interface Mandate {
+  playerId: number;
+  startSeason: number;
+  expiresSeason: number;
+  /** Agent's share of the yearly salary of the contracts he negotiates (0.05 = 5%). */
+  commission: number;
+  /** 0-100: how much the player trusts the agent. */
+  trust: number;
+  /** Club at the last weekly check (to notice moves decided by others). */
+  teamId: number | null;
+  /** 0-100: how happy the player is. */
+  morale: number;
+  promises: ClientPromise[];
+  /** Matches of the current season already counted (his club's and those he started). */
+  seen: { season: number; teamId: number | null; matches: number; starts: number };
+  /** Matches in a row he has not started. */
+  bench: number;
+  /** Absolute weeks of the last event and of the last rumour spread by the agent. */
+  lastEvent?: number;
+  rumorWeek?: number;
+  /** 0-100: how popular he is with the public, and how good his behaviour looks. */
+  fame: number;
+  conduct: number;
+  /** How he uses the social networks. */
+  social: SocialStyle;
+  /** Absolute weeks of the last interview and of the last search for sponsors. */
+  interviewWeek?: number;
+  sponsorWeek?: number;
+  /** The agent has been warned that trust is low. */
+  warned?: boolean;
+}
+
+/** A contract negotiated by the agent: pays a commission every season while it lasts. */
+export interface CommissionDeal {
+  id: number;
+  playerId: number;
+  clubId: number;
+  season: number;
+  salary: number;
+  commission: number;
+  expiresSeason: number;
+  /** Yearly bonus for appearances in the contract. */
+  bonus?: number;
+  /** Last season whose instalment has been paid. */
+  paidSeason: number;
+}
+
+export type ContractOfferKind = 'renewal' | 'firstPro' | 'transfer' | 'free' | 'loan';
+export type ContractOfferStatus = 'pending' | 'signed' | 'refused' | 'withdrawn' | 'expired';
+export type SquadRole = 'titolare' | 'rotazione' | 'riserva';
+
+/** Everything the agent and a club can negotiate. */
+export interface OfferTerms {
+  /** Yearly salary. */
+  salary: number;
+  years: number;
+  /** Paid once to the player when he signs. */
+  signingBonus: number;
+  /** Paid at the end of a season with enough appearances. */
+  bonus: number;
+  /** Release clause: any club paying it gets the player (0 = none). */
+  clause: number;
+  /** Agency's share of the fee when the club sells the player (0.03 = 3%). */
+  sellOn: number;
+  /** Paid once by the club to the agent. */
+  agentFee: number;
+}
+
+/** A club's contract offer to one of the agent's clients. */
+export interface ContractOffer extends OfferTerms {
+  id: number;
+  kind: ContractOfferKind;
+  playerId: number;
+  clubId: number;
+  /** Absolute weeks (see absoluteWeek) of arrival and expiry. */
+  week: number;
+  expiresWeek: number;
+  /** Fee agreed between the clubs (transfers). */
+  fee: number;
+  /** What the player is worth in this club's league. */
+  value: number;
+  squadRole: SquadRole;
+  status: ContractOfferStatus;
+  /** Hidden: the most the whole package may cost the club per year. */
+  maxCost: number;
+  /** Hidden: yearly cost the club would accept right now; grows round after round. */
+  tolerance: number;
+  /** Hidden: refusals the club still accepts. */
+  patience: number;
+  /** Requests made by the agent so far. */
+  rounds: number;
+  /** The agent already spoke of other clubs in these talks. */
+  bluffed?: boolean;
+  /** Absolute week of the last auction. */
+  auctionWeek?: number;
+  /** What was said, oldest first. */
+  log: { who: 'club' | 'agent'; text: string }[];
+  /** The club's last answer. */
+  note?: string;
+}
+
+// --- People -----------------------------------------------------------------
+
+export type Priority = 'soldi' | 'minutaggio' | 'citta' | 'gloria';
+export type FamilyWish = 'casa' | 'soldi' | 'gioco';
+
+/** Character of a player: never stored, it depends only on the world's seed and the player (see personalityOf). */
+export interface Personality {
+  priority: Priority;
+  /** 1-99. */
+  ambition: number;
+  loyalty: number;
+  temper: number;
+  family: { influence: number; wish: FamilyWish };
+  /** Italians: part of the country they come from. */
+  homeZone?: 'N' | 'C' | 'S';
+}
+
+export type PromiseKind = 'squadra' | 'minutaggio' | 'categoria' | 'stipendio';
+
+/** Something the agent told a client he would do. */
+export interface ClientPromise {
+  kind: PromiseKind;
+  madeWeek: number;
+  dueWeek: number;
+  /** Club, league level and salary when it was made. */
+  teamId: number | null;
+  level: number;
+  salary: number;
+  /** Matches of his club, and those he started, since then. */
+  matches: number;
+  starts: number;
+}
+
+export type AgentEventKind = 'panchina' | 'infortunio' | 'vuoleAndare' | 'famiglia' | 'personale' | 'scandalo' | 'crisi' | 'rivale';
+
+export type SocialStyle = 'riservato' | 'normale' | 'provocatorio';
+export type InterviewTone = 'elogio' | 'ambizione' | 'difesa';
+
+// --- Sponsors ----------------------------------------------------------------
+
+export type SponsorKind = 'tecnico' | 'commerciale';
+
+export interface SponsorOffer {
+  id: number;
+  playerId: number;
+  brand: string;
+  kind: SponsorKind;
+  /** Paid to the player every season. */
+  yearly: number;
+  years: number;
+  /** Absolute week in which it expires. */
+  expiresWeek: number;
+  /** The agent has already asked for more. */
+  asked?: boolean;
+}
+
+export interface ClientSponsor {
+  id: number;
+  playerId: number;
+  brand: string;
+  kind: SponsorKind;
+  yearly: number;
+  /** Agent's share. */
+  share: number;
+  expiresSeason: number;
+}
+
+// --- Rivals and federation -----------------------------------------------------
+
+export type RivalStyle = 'squalo' | 'paterno' | 'affarista' | 'mediatico' | 'talenti';
+
+export interface Rival {
+  /** Also the `agentId` of his clients. */
+  id: number;
+  name: string;
+  /** Country where he works (null = everywhere). */
+  country: string | null;
+  style: RivalStyle;
+  reputation: number;
+  /** -100 to 100: what he thinks of the user. */
+  relation: number;
+  /** Clients taken from the user, and lost to him. */
+  taken: number;
+  lost: number;
+  /** Truce: neither approaches the other's clients until this absolute week. */
+  pactUntil?: number;
+  /** Absolute week from which a truce can be proposed again. */
+  pactFrom?: number;
+}
+
+export interface Discipline {
+  points: number;
+  /** Absolute week in which the suspension ends (0 = none). */
+  suspendedUntil: number;
+  appealed?: boolean;
+  log: { season: number; week: number; text: string; points: number }[];
+}
+
+/** Something about a client that waits for the agent's decision. */
+export interface AgentEvent {
+  id: number;
+  kind: AgentEventKind;
+  playerId: number;
+  week: number;
+  expiresWeek: number;
+  /** Rival who wants the client. */
+  rivalId?: number;
+}
+
+export type DirectorStyle = 'cordiale' | 'duro' | 'calcolatore' | 'impulsivo';
+
+/** What a club's sporting director remembers of the agent. */
+export interface ClubRelation {
+  /** -100 to 100. */
+  score: number;
+  /** Bluffs he uncovered. */
+  bluffs: number;
+  notes: { season: number; week: number; text: string }[];
+}
+
+export type FinanceCategory = 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support' | 'scouting' | 'training' | 'office' | 'staff' | 'licence' | 'tax' | 'loan' | 'sponsor' | 'legal' | 'indemnity';
+
+export interface FinanceEntry {
+  season: number;
+  week: number;
+  category: FinanceCategory;
+  /** Positive = income, negative = expense. */
+  amount: number;
+  text: string;
+  playerId?: number;
+}
+
+export type MessageKind = 'offer' | 'client' | 'mandate' | 'money' | 'info';
+
+export interface AgentMessage {
+  id: number;
+  season: number;
+  week: number;
+  kind: MessageKind;
+  title: string;
+  text: string;
+  read: boolean;
+  playerId?: number;
+  teamId?: number;
+  offerId?: number;
+  eventId?: number;
+}
+
+export type StaffRole = 'scout' | 'avvocato' | 'stampa' | 'preparatore' | 'mental' | 'commercialista';
+export const STAFF_ROLES: readonly StaffRole[] = ['scout', 'avvocato', 'stampa', 'preparatore', 'mental', 'commercialista'];
+
+export interface StaffMember {
+  id: string;
+  role: StaffRole;
+  name: string;
+  /** 1-100. */
+  skill: number;
+  /** Weekly pay. */
+  salary: number;
+  /** Scouts: country they work in. */
+  country?: string;
+}
+
+export type SeasonGoalKind = 'contratti' | 'assistiti' | 'incassi' | 'osservati' | 'reputazione' | 'sponsor';
+export type MilestoneId =
+  | 'primoContratto'
+  | 'cinqueAssistiti'
+  | 'primoSponsor'
+  | 'battiRivale'
+  | 'licenzaNazionale'
+  | 'primoUfficio'
+  | 'conto100k'
+  | 'massimaSerie'
+  | 'nazionale'
+  | 'internazionale'
+  | 'conto1m'
+  | 'superAgente';
+
+export interface SeasonGoal {
+  kind: SeasonGoalKind;
+  target: number;
+  /** Value of the counter when the goal was set (for "this season" goals). */
+  start: number;
+  done: boolean;
+}
+
+/** Steps of the guide of the first weeks. */
+export type TutorialStep = 'assistito' | 'club' | 'offerta' | 'contratto' | 'conti' | 'crescere';
+
+export interface AgentState {
+  firstName: string;
+  lastName: string;
+  birthYear: number;
+  regionId: string;
+  /** Country and city of the first office. */
+  country: string;
+  city: string;
+  background: AgentBackground;
+  /** 1-100. */
+  skills: Record<AgentSkillKey, number>;
+  /** 0-100, overall and by country. */
+  reputation: number;
+  countryReputation: Record<string, number>;
+  cash: number;
+  /** Working days left this week. */
+  time: number;
+  mandates: Mandate[];
+  deals: CommissionDeal[];
+  offers: ContractOffer[];
+  /** Clients being offered to clubs: answers arrive with the next week. */
+  searches: number[];
+  /** Same, for a loan. */
+  loanSearches: number[];
+  /** Clients in the news: more clubs answer next week. */
+  buzz: number[];
+  /** Situations of the clients waiting for a decision. */
+  events: AgentEvent[];
+  /** What the directors remember, by club (only clubs that dealt with the agent). */
+  relations: Record<number, ClubRelation>;
+  /** How many times each club changed its director (missing = never). */
+  directorChanges: Record<number, number>;
+  /** Shares of future sales agreed with the clubs. */
+  sellOns: { playerId: number; clubId: number; share: number }[];
+  /** Players who said no: absolute week from which they can be approached again. */
+  refusals: Record<number, number>;
+  /** Practice towards the next point of each skill. */
+  practice: Partial<Record<AgentSkillKey, number>>;
+  /** Absolute week from which a new course can be taken, or the licence exam repeated. */
+  courseFrom: number;
+  examFrom: number;
+  /** What the agent has seen of each player: observations, and the absolute week of the last one. */
+  seen: Record<number, { n: number; w: number }>;
+  /** Matches to be watched this week (fixture ids). */
+  watching: number[];
+  /** Absolute week of the last youth tournament attended. */
+  lastTournament?: number;
+  /** Observations made in the career. */
+  observed: number;
+  /** Indexes of LICENCES and OFFICES. */
+  licence: number;
+  office: number;
+  staff: StaffMember[];
+  goals: SeasonGoal[];
+  milestones: MilestoneId[];
+  loan: { left: number; weekly: number } | null;
+  /** Weeks in a row with the account in the red. */
+  redWeeks: number;
+  /** Set when the agency has gone bankrupt: the career is over. */
+  over?: { season: number; week: number };
+  sponsorOffers: SponsorOffer[];
+  sponsors: ClientSponsor[];
+  /** Sponsorships signed in the career. */
+  sponsored: number;
+  /** Clients for whom sponsors are being looked for: answers arrive with the next week. */
+  sponsorSearches: number[];
+  rivals: Rival[];
+  discipline: Discipline;
+  /** Guide: explanations already read, and whether the user has hidden it. */
+  tutorial: { read: TutorialStep[]; hidden: boolean };
+  /** Contracts signed in the career. */
+  signed: number;
+  messages: AgentMessage[];
+  /** Account movements of the current and previous season. */
+  ledger: FinanceEntry[];
+  /** Cash at the end of each week (most recent last). */
+  cashHistory: { season: number; week: number; cash: number }[];
+  nextId: number;
 }

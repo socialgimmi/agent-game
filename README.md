@@ -1,15 +1,20 @@
-# Calcio GM
+# Calcio Agent
 
-Prototipo di gioco manageriale di calcio nel browser, interamente lato client
-(TypeScript + Vite + React + Zustand, salvataggi in IndexedDB).
+Gioco di carriera nel browser: sei un **procuratore di calciatori** che parte senza soldi
+né fama e costruisce la propria agenzia, mentre il mondo del calcio va avanti da solo.
+Interamente lato client (TypeScript + Vite + React + Zustand, salvataggi in IndexedDB).
 
-**Campionati.** 17 campionati in 10 paesi, 360 club e circa 10.500 giocatori, tutti
-simulati insieme: Italia (Serie A, Serie B, Serie C a tre gironi), Inghilterra (Premier
-Division, Championship, League One), Francia (Division 1 e 2), Germania (Bundesliga,
-2. Bundesliga), Spagna (Primera e Segunda División), Croazia (Prva Liga, quattro giri),
-Grecia (Super League), Paesi Bassi (Eredivisie), Portogallo (Primeira Liga) e Turchia
-(Süper Lig). I nomi dei campionati di Inghilterra e Francia sono generici per non usare
-marchi registrati.
+> Il gioco nasce dalla trasformazione di "Calcio GM", in cui si faceva il direttore
+> sportivo. I salvataggi di quel gioco **non sono compatibili**: restano nel browser, nel
+> loro archivio, ma non si possono aprire qui.
+
+**Il mondo.** 23 serie in 10 paesi, circa 600 club e 19.000 giocatori, tutti simulati
+insieme. Le serie minori, dove comincia la carriera: Serie D (4 gironi) ed Eccellenza
+(4 gironi) in Italia, League Two in Inghilterra, terza serie in Francia, Germania e Spagna.
+Sopra di loro i campionati maggiori di Italia, Inghilterra, Francia, Germania e Spagna, e le
+prime divisioni di Croazia, Grecia, Paesi Bassi, Portogallo e Turchia. Promozioni,
+retrocessioni, playoff, coppe nazionali ed europee, nazionali, crescita, ritiri, nuovi
+giovani e mercato tra club funzionano senza intervento dell'utente.
 
 **Club, giocatori e diritti.** I club richiamano le città delle squadre reali ma usano
 solo nomi geografici, quartieri o colori con suffissi generici ("Milano Atletico",
@@ -33,244 +38,158 @@ npm run lint     # ESLint
 npm run build    # type-check + build di produzione
 ```
 
+## Come si gioca
+
+La **guida** in cima alle pagine accompagna fino al primo assistito e al primo contratto: ogni
+passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal profilo.
+
+1. **Crea il procuratore**: nome, età, nazionalità, città di partenza e passato. Il passato
+   (ex calciatore, avvocato, commerciale, giornalista) decide abilità, soldi e reputazione
+   iniziali. All'inizio si lavora solo nel paese della propria città.
+2. **Una settimana alla volta**: ogni settimana hai 5 giorni di lavoro. Incontrare un
+   giocatore, proporlo ai club, chiedere un contratto e rilanciare costano un giorno
+   ciascuno. *Settimana successiva* gioca le partite; *Fino a una novità* avanza finché
+   arriva un messaggio, apre il mercato o finisce la stagione.
+3. **Cerca talenti**: i giocatori senza procuratore alla tua portata. Livello e potenziale
+   sono **stime**, tanto più larghe quanto più è bassa la tua abilità di scouting. Proponi un
+   mandato scegliendo commissione (3-10%) e durata (1-3 stagioni); la finestra mostra che
+   cosa gioca a favore e contro.
+   I **minorenni** si possono rappresentare dai 16 anni, con il consenso della famiglia, per
+   una sola stagione e senza commissioni.
+4. **Trattative**: proponi un assistito ai club (a mercato aperto, o sempre se è senza
+   squadra) o chiedi un nuovo contratto al suo club nell'ultima stagione. I club rispondono
+   la settimana dopo. Si tratta su tutto il pacchetto: stipendio, durata, premio alla firma,
+   bonus presenze, clausola rescissoria, compenso per te e quota sulla rivendita. Il club
+   guarda il costo totale, ha un limite e una pazienza nascosti e fa controproposte. Puoi
+   dare un ultimatum, citare altre offerte, **bluffare** o aprire un'**asta** tra più club.
+   Il giocatore dice che cosa ne pensa e non firma ciò a cui è contrario. A mercato aperto
+   puoi anche cercare un **prestito** per chi gioca poco.
+   Ogni club ha un **direttore sportivo** con un carattere (cordiale, duro, calcolatore,
+   impulsivo) che ricorda come ti sei comportato: un pessimo rapporto chiude la porta. Ogni
+   estate qualcuno cambia lavoro e si riparte da zero.
+5. **Guadagni**: la commissione su stipendio, premio alla firma e bonus dei contratti che
+   tratti tu (lo stipendio a rate: alla firma e all'inizio di ogni stagione successiva finché
+   durano contratto e mandato), il 2% sul prezzo dei trasferimenti, il compenso pagato dal
+   club e le quote sulla rivendita. Se il compenso è troppo alto, il giocatore può scoprirlo.
+   Escono le spese quotidiane, i viaggi e l'assistenza agli assistiti, che cresce con le
+   commissioni dei contratti in corso.
+6. **Persone**: ogni assistito ha un carattere (che cosa conta per lui, ambizione, legame con
+   la squadra, famiglia), un **morale** e una **fiducia** in te. Le **promesse** (squadra,
+   minuti, categoria, stipendio) aiutano subito, ma hanno una scadenza. Panchina, infortuni,
+   voglia di andarsene, famiglia, problemi personali e scandali aspettano una tua decisione.
+   Se la fiducia crolla, revoca il mandato. Puoi far girare **voci** sui giornali, con il
+   rischio che il suo club scopra che vengono da te.
+7. **Reputazione**: cresce con i contratti firmati (sempre meno, più sei conosciuto) e porta da esordiente a procuratore
+   locale, nazionale, internazionale e super-agente. Ogni livello apre giocatori più forti,
+   club più prestigiosi e più assistiti; dal terzo si lavora anche all'estero, dove conta la
+   reputazione che ti sei fatto in quel paese. Per salire serve anche la **licenza** giusta
+   (provvisoria, nazionale, internazionale): si ottiene con un esame, ha una quota annua e
+   limita il numero di minorenni.
+8. **Scouting**: guarda una partita (vedi i ventidue titolari), segui un singolo giocatore o
+   vai a un torneo giovanile (sei a stagione). Ogni osservazione costa giorni e viaggio e
+   restringe le stime; con gli anni si dimentica.
+9. **La tua agenzia**: le abilità crescono usandole e con i corsi. Una sede ti dà spazio per
+   assistiti e **collaboratori** (osservatore, avvocato, addetto stampa, preparatore, mental
+   coach, commercialista), ma affitto e stipendi si pagano ogni settimana.
+10. **Tasse, banca, fallimento**: a luglio si pagano le tasse sull'utile. La banca fa un prestito
+    alla volta. Dopo 10 settimane di fila in rosso l'agenzia fallisce e la carriera finisce.
+11. **Obiettivi**: tre per stagione e dodici traguardi di carriera, che danno reputazione.
+12. **Sponsor e immagine**: ogni assistito maggiorenne ha popolarità (squadra, livello,
+    prestazioni, social, marketing) e condotta. Presentalo alle aziende, tratta la cifra e
+    scegli la tua quota. Interviste e social lo fanno conoscere, ma possono creare una crisi;
+    con una condotta pessima gli sponsor se ne vanno.
+13. **Rivali**: undici procuratori con nome, stile e clienti veri. Cercano chi si fida poco di te;
+    puoi incontrare il giocatore, abbassare la commissione, denunciare o proporre una tregua. Puoi anche prendere i loro clienti.
+14. **Federazione**: contattare chi ha un mandato in corso o non dichiarare un doppio mandato
+    dà punti di penalità se vieni scoperto: ammonizione, multa, sospensione, licenza ridotta.
+
+**Salvataggi**: automatico dopo ogni azione; "Salva copia" crea un altro slot, "Esporta"
+scarica un file compresso (JSON gzip) che si reimporta dal menu principale, come i vecchi JSON.
+Nell'archivio il gioco è scritto in forma compatta (`engine/pack.ts`), circa un terzo del JSON. La stessa partita si può tenere
+aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChannel).
+
+## Stato dei lavori
+
+- [x] **Fase 1**: procuratore, serie minori, settimane, primi assistiti, contratti semplici,
+      commissioni, conti, salvataggio
+- [x] **Fase 2**: direttori sportivi con carattere e memoria, trattative su più voci (bonus,
+      clausole, rivendita), bluff e concorrenza, prestiti, personalità, famiglia, promesse,
+      eventi
+- [x] **Fase 3**: osservazione di partite e tornei, crescita delle abilità, ufficio e staff,
+      reputazione per paese con effetti, licenza, obiettivi, tasse, prestiti, fallimento
+- [x] **Fase 4**: sponsor, social e stampa, procuratori rivali, conflitti di interesse,
+      sanzioni
+- [x] **Fase 5**: guida delle prime settimane, bilanciamento su molte carriere, salvataggi
+      compatti, settimane più veloci
+
 ## Struttura
 
 ```
 src/
   engine/              logica pura (niente React/DOM), deterministica dato un seed
-    config.ts          TUTTI i parametri di bilanciamento, commentati
+    config.ts          parametri di bilanciamento, commentati (quelli dell'agenzia in AGENT)
     types.ts           modello dati (GameState serializzabile in JSON)
-    rng.ts             PRNG con seed (SFC32), stato salvabile, fork per partita
-    ratings.ts         OVR per posizione, valore di mercato, richieste di stipendio
-    positions.ts       le 10 posizioni: sigle, nomi, compatibilità, composizione delle rose
-    formations.ts      moduli: per ogni slot reparto, posizione richiesta e punto sul campo
-    generator/         nazioni e nomi, i 20 club (team.ts), giocatori, mondo
-    ai/lineup.ts       formazione automatica (CPU e pulsante "formazione automatica")
-    match/simulate.ts  simulazione minuto per minuto
-    match/prepare.ts   dalle tattiche della squadra all'input della partita
+    agent/             il procuratore
+      agent.ts         creazione, livelli, conti, messaggi, giorni di lavoro
+      recruit.ts       ricerca degli assistiti, mandati, regole sui minorenni
+      scouting.ts      partite, visite, tornei, osservatori
+      agency.ts        corsi, licenza, sede, collaboratori, tasse, prestiti, fallimento
+      goals.ts         obiettivi della stagione e traguardi
+      media.ts         popolarità, condotta, social, interviste, crisi
+      sponsors.ts      sponsor degli assistiti
+      rivals.ts        procuratori rivali, clienti contesi, tregue
+      federation.ts    punti di penalità, sanzioni, conflitti di interesse
+      offers.ts        club interessati, offerte, richieste, parere del giocatore, firma
+      estimate.ts      stime di livello, potenziale e attributi
+      tutorial.ts      guida delle prime settimane
+      week.ts          avanzamento a settimane e vita settimanale dell'agenzia
+      time.ts          settimane e date
+    generator/         nazioni e nomi, club (lowerClubs.ts: serie minori), giocatori, mondo
+    leagues/           definizione dei campionati, regole di promozione, economia per serie
+    ai/lineup.ts       scelta della formazione
+    match/             simulazione completa (club degli assistiti) e rapida (gli altri)
     league/            calendario, classifica, nuova partita, giornate, statistiche
     progression/       crescita, declino e ritiri dei giocatori
-    finance/           economia del club: biglietti, merchandising, diritti TV, premi UEFA,
-                       stipendi, fair play finanziario, storico dei bilanci
-    coach/             allenatori: attributi, stili, scelte tattiche, effetti; mercato allenatori
-    cup/               coppe nazionali: sorteggio, turni, rigori, premi
-    europe/            coppe europee: qualificazione, fase campionato, spareggi, eliminazione diretta
-    intl/              nazionali: ranking, convocazioni, qualificazioni, Mondiali e tornei continentali
-    training/          allenamento della prima squadra: intensità, indirizzo, intesa sui moduli
-    youth/             vivaio: nuovi talenti, allenamento, promozioni, stima del potenziale
-    market/            finestre, trattative (offerte, controfferte, prestiti), mercato CPU,
-                       contratti e spostamenti dei giocatori
-    season/            fine stagione e pausa estiva (premi, ritiri, giorni di mercato, nuova stagione),
-                       riepilogo della stagione e festeggiamenti per i trofei
-    save.ts            esportazione/importazione JSON e conversione dei vecchi salvataggi
-  store/
-    db.ts              IndexedDB (libreria idb): partite e indice dei salvataggi
-    gameStore.ts       Zustand: partita corrente, azioni, salvataggio automatico
-  ui/
-    App.tsx            router a hash e ripristino dell'ultima partita
-    components/        layout con barra laterale, volti (Face), stemmi (Crest), bandiere (Flag),
-                       tabelle ordinabili, campo, grafici, finestra offerte
-    pages/             Home, Panoramica, Rosa, Formazione, Vivaio, Classifica, Calendario,
-                       Statistiche, Coppe europee, Nazionali, Allenamento, Cerca giocatori,
-                       Trattative, Contratti, Finanze e stadio, Notizie, Albo d'oro, Partita,
-                       Squadra, Giocatore, Allenatori, Allenatore, Coppe nazionali,
-                       Riepilogo stagione
-  tests/               test Vitest
+    finance/           economia dei club
+    coach/             allenatori: attributi, stili, scelte tattiche, mercato
+    cup/ europe/ intl/ coppe nazionali, coppe europee, nazionali
+    training/ youth/   intesa sui moduli; vivai dei club
+    market/            finestre, mercato tra club, ricambi delle rose
+    season/            fine stagione, pausa estiva, promozioni, riepilogo
+    save.ts            esportazione, importazione, aggiornamento dei salvataggi
+    pack.ts            forma compatta dei salvataggi
+  store/               IndexedDB (db.ts) e stato Zustand con salvataggio automatico
+  ui/                  router a hash, componenti, pagine
+  tests/               test Vitest (agent.test.ts e career.test.ts: procuratore)
 ```
 
 ESLint impedisce a `src/engine` di importare React, Zustand, idb, `ui/` o `store/`.
 
-## Come si gioca
-
-Sei il **direttore sportivo** del club: gestisci rosa, mercato, contratti, vivaio,
-allenamento, finanze e la scelta dell'allenatore. Modulo, titolari e stile di gioco li
-decide l'allenatore prima di ogni partita.
-
-1. Nella schermata iniziale scegli nome, seed (facoltativo), il campionato e il club.
-   Le stelle confrontano la forza su scala assoluta (5 = le big dei campionati maggiori).
-2. **Allenatore**: ogni club ha un allenatore con sei attributi (tattica, motivazione,
-   preparazione atletica, sviluppo giovani, disciplina, adattabilità), uno stile preferito
-   (equilibrato, offensivo, difensivo, possesso palla, contropiede, pressing alto), da uno
-   a tre moduli preferiti, reputazione, contratto e carriera. Prima di ogni partita sceglie
-   modulo e titolari (preferendo i suoi moduli, ma tenendo conto dell'intesa della squadra)
-   e lo stile: la pagina Formazione mostra quanto la rosa si adatta a ogni stile, e un
-   allenatore adattabile cambia stile se il suo non funziona con i giocatori che ha.
-   Gli effetti: tattica e motivazione alzano il rendimento, la preparazione atletica
-   migliora recupero e infortuni, lo sviluppo giovani la crescita degli under 23, la
-   disciplina riduce i cartellini; il pressing alto stanca di più.
-   **Mercato allenatori** (pagina Allenatore): gli svincolati si ingaggiano in qualsiasi
-   momento; un allenatore sotto contratto accetta solo un club più prestigioso (di molto,
-   a stagione in corso) e va pagato un indennizzo al suo club (75% del contratto residuo).
-   Esonerare costa metà del contratto residuo; fino al nuovo ingaggio la squadra è affidata
-   a un traghettatore. Puoi rinnovare il contratto; se scade, l'allenatore se ne va a inizio
-   stagione. I club CPU esonerano chi va male (anche a metà stagione), si contendono gli
-   allenatori in estate e quelli anziani si ritirano.
-3. **Formazione** (sola lettura): la scelta dell'allenatore tra uno dei 26 moduli
-   (difesa a 4: 4-4-2, 4-3-3, 4-2-3-1, 4-1-4-1, 4-5-1, 4-3-1-2, 4-3-2-1, 4-4-1-1, 4-2-2-2, 4-1-2-1-2, 4-2-4; difesa a 3: 3-5-2, 3-4-3,
-   3-4-1-2, 3-4-2-1, 3-1-4-2, 3-2-4-1, 3-3-3-1, 3-3-1-3, 3-2-5, 3-3-4; difesa a 5: 5-3-2,
-   5-4-1, 5-2-3, 5-1-3-1, 5-3-1-1). Ogni modulo ha uno stile ricavato dalla sua forma (più
-   attaccanti e trequartisti spingono l'attacco ma scoprono la difesa, e viceversa; più
-   centrocampisti danno più possesso); nessun modulo è superiore agli altri a parità di
-   rosa. Il numero sotto il nome è il rendimento in quella posizione (in rosso se fuori ruolo, con accanto la sua
-   posizione naturale).
-4. **Gioca giornata**, **Guarda** (mostra la tua partita minuto per minuto), **Fino al
-   mercato** (avanza fino all'apertura della successiva finestra di mercato, visibile
-   quando la finestra è chiusa) o **Fine stagione**.
-   **Coppe nazionali**: ogni paese ha la sua coppa (Coppa Italia, Coppa d'Inghilterra,
-   Coppa di Francia, di Germania, Coppa del Re...) a eliminazione diretta in gara secca
-   con rigori, con le big che entrano nei turni successivi, semifinali di andata e
-   ritorno dove previsto (Italia, Spagna, Portogallo, Grecia, Croazia), il campo della
-   squadra di categoria inferiore dove si usa (Inghilterra, Germania, Spagna, Francia,
-   Paesi Bassi, Turchia) e finale in campo neutro. Premi e incassi vanno al bilancio; la
-   vincitrice si qualifica alla Coppa Europa.
-   **Riepilogo stagione**: a fine anno una pagina riassume campioni, seconde e
-   capocannonieri di tutti i campionati, vincitori delle coppe nazionali, europee e dei
-   tornei per nazionali, e la stagione del tuo club (piazzamento, bilancio, coppe,
-   protagonisti, mercato). Ogni trofeo vinto dal tuo club (campionato, coppa nazionale,
-   coppa europea) è festeggiato con un'animazione.
-   Ogni giocatore ha 18 attributi in sei gruppi: fisico (velocità, resistenza, forza),
-   attacco (finalizzazione, tiro da fuori, colpo di testa), tecnica (passaggio, visione di
-   gioco, cross, dribbling, controllo di palla), difesa (contrasto, marcatura, posizione),
-   mentalità (freddezza) e portiere (tuffo, presa, riflessi). L'OVR pesa gli attributi in
-   base alla posizione (vedi **Posizioni** più sotto); in partita la finalizzazione e la freddezza decidono i tiri e i rigori,
-   passaggio, visione e cross gli assist, la resistenza la stanchezza.
-5. **Vivaio**: ogni club ha una Primavera (visibile anche per le altre squadre). I giovani si
-   allenano ogni 4 giornate con l'indirizzo che scegli (tecnica, tiro, difesa, fisico,
-   portiere): se l'indirizzo combacia con il ruolo l'OVR sale di più. Puoi promuoverli in
-   prima squadra o riportare nel vivaio i giocatori sotto i 20 anni. Il livello del centro
-   giovanile (potenziabile) migliora crescita, qualità dei nuovi talenti e precisione degli
-   osservatori (il potenziale è mostrato come intervallo stimato).
-6. **Finanze e stadio**: biglietti (prezzo regolabile) e **abbonamenti** (prezzo fissato in
-   estate, incassati a inizio stagione), diritti TV, **sponsor** di maglia da scegliere tra tre
-   offerte (fisso più alto, fisso + bonus piazzamento, contratto pluriennale), merchandising;
-   uscite per stipendi, stadio, vivaio, **centro sportivo** (recupero più rapido, meno
-   infortuni) e interessi. Puoi ampliare lo stadio, potenziare negozi, vivaio e centro
-   sportivo, chiedere un **prestito bancario** (rimborso in 3 stagioni con interessi) o
-   estinguerlo. Chi retrocede riceve un **paracadute** sui diritti TV. Tutte le cifre
-   (ricavi, costi, stipendi, valori di mercato, prezzi) dipendono dall'economia del
-   campionato: la Premier vale più della Serie A, la Serie C una frazione.
-7. **Mercato**: finestra estiva (pausa estiva + prime 2 giornate) e invernale (giornate
-   a metà stagione); gli svincolati si possono ingaggiare sempre. Puoi comprare da qualsiasi
-   campionato (filtro per paese/campionato). Le rose dei club CPU hanno 24-28 giocatori,
-   come nella realtà: quando un club cede o presta un giocatore lo sostituisce subito
-   (prima dal vivaio, poi tra gli svincolati), quindi può sempre far fronte a una
-   cessione; rifiuta solo nel raro caso in cui la rosa scenda a 20 giocatori. Il tuo club
-   ha sempre almeno il 10% di margine sul monte ingaggi a inizio stagione. Fai offerte (prezzo, stipendio e durata):
-   club e giocatori hanno un **margine di trattativa** nascosto. Sotto il loro minimo fanno
-   una controproposta che scende a ogni rilancio; offerte troppo basse consumano la loro
-   pazienza e la trattativa si chiude per qualche giorno. Lo stesso vale per le CPU che
-   comprano i tuoi giocatori (puoi chiedere di più) e per i rinnovi.
-   Le CPU fanno offerte per i tuoi giocatori (accetta, rifiuta o chiedi di più), ti
-   propongono i loro esuberi e trattano tra loro. Puoi mettere giocatori in lista
-   trasferimenti, venderli subito, prestarli o prenderne in prestito, e seguire giocatori
-   negli "osservati". Nella pausa estiva **Giorno di mercato** fa avanzare le trattative.
-8. La partita viene salvata in IndexedDB dopo ogni giornata; riaprendo il browser si riparte
-   dall'ultima partita aperta. "Menu principale" mostra tutti i salvataggi.
-
-9. A fine campionato **Concludi la stagione** assegna i premi (campione, capocannoniere,
-   miglior giocatore per voto medio), gioca **playoff, playout e spareggi** e applica
-   **promozioni e retrocessioni** secondo le regole reali di ciascun paese (es. Serie B:
-   2 promosse dirette + playoff 3°-8°, playout 16°-17°; Bundesliga: spareggio 16° contro
-   3° della seconda; Championship: playoff 3°-6° con finale secca; Serie C: tre vincitrici
-   dei gironi + playoff, rigironamento per zona). L'ultima serie simulata di ogni paese non
-   retrocede. Salva la stagione nell'**Albo d'oro** (per campionato) e apre la pausa
-   estiva: i giocatori crescono o calano, i più anziani si ritirano, arrivano i giovani del
-   vivaio, le squadre CPU rinnovano, vendono e comprano. Le **Notizie** riassumono tutto.
-10. Nella pausa estiva rinnovi i contratti scaduti (**Contratti**: ogni giocatore tratta
-   per conto suo, con un minimo nascosto sotto la richiesta; a ogni offerta bassa abbassa
-   un po' la richiesta senza mai rivelare il minimo, e il "clima della trattativa" mostra
-   quanta pazienza gli resta; dopo troppe offerte basse rompe. Lo stesso vale per gli
-   svincolati e per lo stipendio nei trasferimenti) e usi il **Mercato**
-   (vedi sopra). Chi non rinnovi lascia la squadra quando premi **Inizia la stagione**.
-11. **Salvataggi**: ogni nuova partita è uno slot; "Salva copia" crea un altro slot dalla
-   partita corrente; "Esporta" scarica un file JSON, che si reimporta dal menu principale
-   (sempre come nuovo slot). I salvataggi della versione 0.3 vengono convertiti ai nuovi
-   attributi; quelli della 0.2 e precedenti non sono compatibili con il mondo a 17
-   campionati e vengono rifiutati con un messaggio.
-12. **Più schede**: puoi giocare la stessa partita in più schede o finestre (anche aperte
-   con clic destro → nuova scheda). Ogni azione è una transazione: sotto un blocco condiviso
-   tra le schede (Web Locks) la scheda ricarica la versione più recente, applica l'azione,
-   la salva con un nuovo numero di revisione e avvisa le altre (BroadcastChannel), che si
-   aggiornano subito. Nessuna azione viene persa o sovrascritta, anche mentre un'altra
-   scheda sta simulando la stagione.
-
-13. **Coppe europee** (Coppa dei Campioni, Coppa Europa, Coppa Conference, sul modello
-   delle tre coppe UEFA): 36 squadre per coppa, qualificate in base al piazzamento della
-   stagione precedente e al peso del campionato (Italia, Inghilterra, Spagna e Germania 5
-   posti in Coppa dei Campioni...). Fase campionato con 8 avversari diversi da due fasce,
-   poi spareggi (9ª–24ª), ottavi, quarti e semifinali andata e ritorno con rigori, finale
-   secca in campo neutro. Si gioca il martedì/mercoledì tra una giornata e l'altra: il
-   pulsante diventa **Gioca coppa**. Premi di partecipazione, per vittoria/pareggio, per
-   turno e quota ranking; le partite in casa portano incassi extra.
-14. **Ricavi**: i diritti TV del campionato si dividono come nei campionati reali (quota
-   uguale, quota per il piazzamento, quota per bacino d'utenza). Sponsor e budget della
-   dirigenza tengono conto della coppa europea conquistata. A fine stagione il bilancio
-   entra nello **storico**; con stipendi oltre il 90% dei ricavi arriva una multa di fair
-   play finanziario. Puoi decidere quanta parte dei ricavi destinare agli stipendi.
-15. **Vivaio**: osservatori orientati per paese e ruolo (all'estero costa di più ma trovano
-   più potenziale), prestito dei giovani a club di categoria inferiore per farli giocare.
-16. **Allenamento**: intensità (recupero contro crescita e rischio infortuni), indirizzo
-   (attacco, difesa, possesso, fisico, tattica) e intesa con i moduli, che cresce
-   allenandoli e usandoli in partita.
-17. **Nazionali** (gestite dal computer): ranking, qualificazioni nelle soste, Mondiali,
-   Europeo, Copa América e Coppa d'Africa. I convocati tornano stanchi e possono
-   infortunarsi; durante la Coppa d'Africa i giocatori africani mancano per alcune giornate.
-18. **Storico trasferimenti** su ogni pagina giocatore, con presenze per competizione e
-   presenze/gol in nazionale.
-19. **Posizioni**: ogni giocatore ha una posizione naturale tra dieci — portiere (POR),
-   terzino sinistro (TS), difensore centrale (DC), terzino destro (TD), centrocampista
-   difensivo (CDC), centrocampista centrale (CC), centrocampista offensivo (COC), ala
-   sinistra (AS), ala destra (AD), centravanti (ATT) — e fino a due posizioni alternative
-   in cui rende quasi allo stesso modo.
-   - **Attributi**: ogni posizione pesa gli attributi in modo diverso (il terzino vive di
-     velocità, cross e contrasto, il difensore centrale di marcatura e colpo di testa, il
-     centravanti di finalizzazione...). I giocatori nascono con attributi adatti alla loro
-     posizione, e crescita e allenamento seguono gli stessi pesi.
-   - **Moduli**: ogni slot di ognuno dei 26 moduli chiede una posizione (gli esterni di
-     centrocampo sono ali, i quinti sono terzini, il mediano è un CDC, trequartista e
-     seconda punta sono COC). Il rendimento di un giocatore in uno slot è l'OVR dei suoi
-     attributi in quella posizione per la compatibilità: 1 nella posizione naturale, 0,97
-     in un'alternativa, meno fuori ruolo (un terzino a destra invece che a sinistra 0,92,
-     un difensore centrale da centravanti 0,78).
-   - **Partita**: attacco, centrocampo e difesa usano questi valori; chi tira e chi serve
-     l'assist dipende dalla posizione (centravanti e ali tirano di più, trequartisti e
-     centrocampisti servono più assist).
-   - **Mercato**: le CPU completano la rosa cercando le posizioni scoperte; le proposte che
-     ricevi puntano allo slot più debole del tuo modulo; rosa e ricerca giocatori si
-     filtrano per reparto o per posizione (chi ci può giocare).
-   - **Pagina giocatore**: mostra il rendimento in ogni posizione.
-
 Lo stato della partita vive nello store Zustand: il motore lo modifica sul posto e lo store
-incrementa un contatore di revisione per far ridisegnare i componenti (più economico che
-clonare alcuni MB a ogni giornata).
+incrementa un contatore di revisione per ridisegnare i componenti (più economico che clonare
+molti MB a ogni settimana).
 
 ## Bilanciamento
 
-Tutti i parametri stanno in `src/engine/config.ts`:
+I parametri stanno tutti in `src/engine/config.ts`: `AGENT` per il procuratore (livelli, spese,
+commissioni, probabilità, offerte, reputazione), `TALKS`, `DIRECTORS` e `PEOPLE` per trattative
+e persone, `SKILLS`, `SCOUTING`, `OFFICES`, `STAFF`, `LICENCES`, `MONEY` e `GOALS` per l'agenzia,
+`MEDIA`, `SPONSORS`, `RIVALS` e `FEDERATION` per immagine, sponsor, rivali e regole,
+`LEAGUE_NUMBERS` per forza ed economia dei campionati, gli altri blocchi per il mondo. Formato e
+regole di promozione dei campionati sono in `src/engine/leagues/leagues.ts`.
 
-- `GENERATION`: forza delle squadre (`teamStrengthMin/Max`), composizione delle rose,
-  distribuzione delle età, potenziale dei giovani (`potentialPerYear`).
-- `POSITION_WEIGHTS`: come si calcola l'OVR in ciascuna posizione; `ROLE_PROFILES` +
-  `POSITION_TWEAKS`: che forma hanno gli attributi dei giocatori generati per ruolo e
-  posizione; `POSITION_SHARE`: quante ali, terzini... ha una rosa.
-- `ECONOMY`: valore di mercato, stipendi, budget.
-- `POSITION_FIT`, `ALT_POSITION_FIT`: penalità per giocatore fuori posizione;
-  `LINEUP.fitnessImpact`: quanto pesa la condizione.
-- `UNIT_WEIGHTS`, `FORMATION_STYLE`: come i ruoli compongono attacco/centrocampo/difesa e
-  l'effetto (piccolo) del modulo.
-- `MATCH`: tutti i parametri della partita.
+### La carriera
 
-- `FATIGUE`: stanchezza per partita, recupero tra le giornate, portieri.
-- `PROGRESSION`: quota del margine di crescita colmata ogni anno, declino per età, casualità.
-- `RETIREMENT`, `YOUTH`: probabilità di ritiro per età, quantità e livello dei giovani.
-- `CONTRACTS`, `TRANSFERS`: richieste di rinnovo, limiti di rosa.
-- `MARKET`: finestre, valutazioni dei giocatori (importanza in rosa, lista trasferimenti,
-  contratto in scadenza), soglia delle controfferte, attività delle CPU, prestiti.
-- `FINANCE`: tifosi, stadio, prezzi, TV, merchandising, costi, investimenti, premi,
-  reputazione, tetto ingaggi. La "dimensione" di un club è (reputazione/100)³ così i ricavi
-  seguono i monti ingaggi, molto diversi tra grandi e piccole.
-- `YOUTH`, `TRAINING`: talenti per stagione, età di uscita dal vivaio, effetto del livello
-  del centro giovanile e degli indirizzi di allenamento, errore degli osservatori.
+Risultati attesi giocando con cura, da carriere simulate: livello locale nella seconda stagione,
+nazionale verso la quinta, internazionale verso l'ottava. Chi non fa nulla fallisce nella terza
+stagione; chi apre sedi e assume appena ha due soldi rischia molto. Leve principali:
+
+- `AGENT.reputationFade`: quanto rallenta la reputazione. È ciò che regola tutto il resto, perché
+  apre giocatori e club più ricchi;
+- `AGENT.baseCash`: margine per la prima stagione, che di solito chiude in perdita;
+- `AGENT.settleWeeks`: ogni quanto un assistito può cambiare club (e pagare una commissione);
+- `MONEY.assistance`, `STAFF.salaryGrowth`, `OFFICES`: spese che crescono con l'agenzia;
+- `SPONSORS.base` e `growth`: peso degli sponsor.
 
 ### Equilibrio su più stagioni
 
@@ -287,9 +206,9 @@ Simulando 10 stagioni la forza media resta stabile (±1), la prima fa 80-95 punt
 le CPU fanno 25-35 affari a stagione e le casse restano in equilibrio.
 - `LINEUP.continuityBonus`: quanto l'IA preferisce confermare i titolari.
 
-### Come avanza la stagione
+### Come si gioca una giornata
 
-`playRound(state)` gioca la giornata successiva:
+`playDay(state)` gioca la giornata successiva (`advanceWeek` ne gioca una settimana intera):
 
 1. l'allenatore di ogni squadra sceglie modulo, titolari e stile (esclusi infortunati e
    squalificati);
@@ -336,41 +255,7 @@ un altro test verifica che la media su un campionato generato stia tra 2,4 e 3,0
 
 Dopo una modifica lancia `npm test`: la riga `[match stats]` nel log mostra i valori ottenuti.
 
-## Stato
-
-- [x] Tappa 1: tipi, RNG, generatore di giocatori e squadre, test
-- [x] Tappa 2: formazione automatica, simulatore di partita + test statistico
-- [x] Tappa 3: calendario, classifica, avanzamento stagione
-- [x] Tappa 4: interfaccia (nuova partita, classifica, calendario, rosa, formazione, partita,
-      statistiche, squadre, giocatori, tema chiaro/scuro, salvataggio automatico)
-- [x] Tappa 5: fine stagione, progressione, ritiri, vivaio, contratti, mercato, storico,
-      slot di salvataggio, esportazione/importazione JSON
-- [x] Versione 0.2: club ispirati alle città italiane, nazioni reali, economia con stadio e
-      merchandising, vivaio visibile e allenabile, mercato con finestre, trattative,
-      prestiti e CPU attive, restyling grafico con volti e stemmi generati
-- [x] Versione 0.3: 17 campionati in 10 paesi con promozioni, retrocessioni, playoff e
-      playout reali; calendario comune (simulazione completa per il tuo campionato,
-      rapida per gli altri); economia per campionato; mercato tra paesi; margini di
-      trattativa per club e giocatori; abbonamenti, sponsor, prestiti bancari, centro
-      sportivo e paracadute
-- [x] Versione 0.4: 26 moduli, 18 attributi per giocatore (con conversione dei
-      salvataggi), trattative individuali con concessioni graduali per rinnovi,
-      stipendi e svincolati, sincronizzazione tra più schede
-- [x] Versione 0.4.1: rose CPU più profonde con sostituzione immediata dei ceduti
-      (le cessioni non si bloccano più per la rosa corta)
-- [x] Versione 0.5: coppe europee, diritti TV e premi UEFA, fair play finanziario e storico
-      dei bilanci, osservatori e prestiti del vivaio, allenamento della prima squadra,
-      nazionali e tornei internazionali, storico trasferimenti (salvataggi 0.3/0.4 convertiti)
-- [x] Versione 0.6: dieci posizioni dei giocatori legate agli attributi e agli slot di ogni
-      modulo, compatibilità fuori ruolo, tiri e assist per posizione, mercato per posizione
-      (salvataggi precedenti convertiti: ogni rosa viene distribuita sulle posizioni in base
-      agli attributi)
-- [x] Versione 0.7: allenatori con attributi, moduli e stili (adattati alla rosa) e
-      mercato degli allenatori; l'utente diventa direttore sportivo; coppe nazionali per
-      ogni paese; riepilogo di fine stagione; animazioni per i trofei; avanzamento fino
-      alla finestra di mercato (salvataggi precedenti convertiti: un allenatore per ogni club)
-
-Semplificazioni note: le coppe europee usano i 10 paesi del gioco, quindi vi partecipa
-gran parte delle squadre di prima divisione; Mondiali ed Europeo hanno 16 squadre;
-i playoff greci sono ridotti alla stagione regolare; la Serie C
-non ha la fase nazionale completa dei playoff (un tabellone unico a eliminazione).
+Semplificazioni note: le coppe europee usano i 10 paesi del gioco, quindi vi partecipa gran
+parte delle squadre di prima divisione; Mondiali ed Europeo hanno 16 squadre; i playoff greci
+sono ridotti alla stagione regolare; la Serie C ha un tabellone playoff unico; l'ultima serie
+di ogni paese non retrocede.

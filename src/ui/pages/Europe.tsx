@@ -10,6 +10,7 @@ import { FixtureRow } from '../components/FixtureRow';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Tabs } from '../components/Page';
 import { StandingsTable } from '../components/StandingsTable';
+import { clientTeams } from '../leagues';
 import { money, seasonLabel } from '../format';
 
 const ROUND_LABEL = (r: number): string => {
@@ -30,8 +31,9 @@ const zoneLabels = { promotion: 'Agli ottavi di finale', playoff: 'Agli spareggi
 export function EuropePage() {
   const game = useGame();
   const season = game.meta.season;
-  const userComp = teamEuroComp(game, game.meta.userTeamId);
-  const [comp, setComp] = useState<string>(() => userComp ?? 'ucl');
+  const clubs = clientTeams(game);
+  const clientComp = [...clubs].map((id) => teamEuroComp(game, id)).find((c) => c !== null) ?? null;
+  const [comp, setComp] = useState<string>(() => clientComp ?? 'ucl');
   const pastSeasons = [...new Set(game.europe.filter((e) => e.compId === comp).map((e) => e.season))].sort((a, b) => b - a);
   const running = game.competitions.some((c) => c.season === season && c.id === comp);
   const [viewSeason, setViewSeason] = useState<number | null>(null);
@@ -75,11 +77,8 @@ export function EuropePage() {
           )}
         </div>
       </PageHead>
-      <Tabs value={comp} options={EURO_COMPS.map((c) => ({ id: c.id, label: c.short + (c.id === userComp ? ' ★' : '') }))} onChange={pickComp} />
+      <Tabs value={comp} options={EURO_COMPS.map((c) => ({ id: c.id, label: c.short + (c.id === clientComp ? ' ★' : '') }))} onChange={pickComp} />
 
-      {userComp === null && game.meta.phase !== 'offseason' && (
-        <div className="card empty small">La tua squadra non partecipa a coppe europee in questa stagione: si qualificano i primi club di ogni campionato maggiore.</div>
-      )}
 
       {!live && !archive ? (
         <div className="card empty">
@@ -212,7 +211,7 @@ export function EuropePage() {
               </thead>
               <tbody>
                 {honours.map((e) => (
-                  <tr key={e.season} className={e.winnerId === game.meta.userTeamId ? 'user-row' : undefined}>
+                  <tr key={e.season} className={clubs.has(e.winnerId) ? 'user-row' : undefined}>
                     <td>{seasonLabel(e.season)}</td>
                     <td>
                       <TeamLink team={game.teams[e.winnerId]} size={18} />

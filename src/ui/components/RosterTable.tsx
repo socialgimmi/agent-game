@@ -1,22 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { matchesPosition, PositionFilter, positionOrder, type PositionFilterValue } from './PositionFilter';
 import { playerSeasonTotals } from '../../engine/league/stats';
-import { ageOf, playerOvr } from '../../engine/ratings';
+import { estimateAttribute, estimatePlayer } from '../../engine/agent/estimate';
+import { ageOf } from '../../engine/ratings';
 import { ATTRIBUTE_KEYS, type AttributeKey, type GameState, type Player } from '../../engine/types';
-import { scoutedPotential } from '../../engine/youth/academy';
 import { ATTRIBUTE_LABEL, ATTRIBUTE_SHORT, money, ratingClass, seasonLabel, textRatingClass } from '../format';
-import { FitnessBar, Ovr, PosBadge, StatusBadges } from './Badges';
+import { FitnessBar, LevelCell, levelOf, PosBadge, PotentialCell, StatusBadges } from './Badges';
 import { PlayerCell } from './Links';
 import { SortableTable, type Column } from './SortableTable';
 
 const OUTFIELD_ATTRS = ATTRIBUTE_KEYS.filter((k) => k !== 'diving' && k !== 'handling' && k !== 'reflexes');
 const GK_ATTRS: AttributeKey[] = ['diving', 'handling', 'reflexes', 'positioning', 'passing', 'composure', 'strength'];
-
-export function PotentialCell({ game, p }: { game: GameState; p: Player }) {
-  const pot = scoutedPotential(game, p);
-  if (pot.low === pot.high) return <span className="muted">—</span>;
-  return <span className="pot-range" title="Potenziale stimato dagli osservatori">{pot.low}–{pot.high}</span>;
-}
 
 interface Props {
   game: GameState;
@@ -36,14 +30,14 @@ export function RosterTable({ game, players, actions, testId = 'roster' }: Props
 
   const base: Column<Player>[] = [
     { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} sub={<span>{ageOf(p, season)} anni</span>} /> },
-    { key: 'role', label: 'Ruolo', sort: (p) => positionOrder(p) * 1000 - playerOvr(p), render: (p) => <PosBadge pos={p.position} alt={p.altPositions} /> },
-    { key: 'ovr', label: 'OVR', title: 'Valutazione complessiva', numeric: true, sort: (p) => playerOvr(p), render: (p) => <Ovr value={playerOvr(p)} /> },
+    { key: 'role', label: 'Ruolo', sort: (p) => positionOrder(p) * 1000 - levelOf(game, p), render: (p) => <PosBadge pos={p.position} alt={p.altPositions} /> },
+    { key: 'ovr', label: 'Livello', title: 'Livello stimato', numeric: true, sort: (p) => levelOf(game, p), render: (p) => <LevelCell game={game} p={p} /> },
   ];
   let middle: Column<Player>[];
   if (view === 'generale') {
     middle = [
       { key: 'age', label: 'Età', numeric: true, sort: (p) => ageOf(p, season), render: (p) => ageOf(p, season) },
-      { key: 'pot', label: 'Potenziale', sort: (p) => scoutedPotential(game, p).high, render: (p) => <PotentialCell game={game} p={p} /> },
+      { key: 'pot', label: 'Potenziale', sort: (p) => estimatePlayer(game, p).potential.high, render: (p) => <PotentialCell game={game} p={p} /> },
       { key: 'fit', label: 'Condizione', numeric: true, sort: (p) => p.fitness, render: (p) => <FitnessBar value={p.fitness} /> },
       { key: 'value', label: 'Valore', numeric: true, sort: (p) => p.value, render: (p) => money(p.value) },
       { key: 'status', label: 'Stato', render: (p) => <span className="row">{<StatusBadges p={p} season={season} />}</span> },
@@ -54,8 +48,11 @@ export function RosterTable({ game, players, actions, testId = 'roster' }: Props
       label: ATTRIBUTE_SHORT[k],
       title: ATTRIBUTE_LABEL[k],
       numeric: true,
-      sort: (p: Player) => p.attrs[k],
-      render: (p: Player) => <b className={textRatingClass(p.attrs[k])}>{p.attrs[k]}</b>,
+      sort: (p: Player) => estimateAttribute(game, p, k).low,
+      render: (p: Player) => {
+        const r = estimateAttribute(game, p, k);
+        return <b className={`nowrap ${textRatingClass((r.low + r.high) / 2)}`}>{r.low === r.high ? r.low : `${r.low}–${r.high}`}</b>;
+      },
     }));
   } else if (view === 'statistiche') {
     const t = (p: Player) => playerSeasonTotals(p, season);

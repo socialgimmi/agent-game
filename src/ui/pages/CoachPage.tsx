@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { coachAge, coachOvr, STYLE_LABEL } from '../../engine/coach/coach';
-import { coachTerms, hireCoach } from '../../engine/coach/market';
 import { LEAGUE_BY_ID } from '../../engine/leagues/leagues';
-import { useGame, useGameStore } from '../../store/gameStore';
+import { useGame } from '../../store/gameStore';
 import { CoachAttributes, coachFaceOf, coachFullName } from '../components/CoachBits';
 import { Face } from '../components/Face';
 import { Flag } from '../components/Flag';
@@ -15,21 +13,9 @@ import { money, regionName, seasonLabel } from '../format';
 export function CoachPage({ id }: { id: number }) {
   const game = useGame();
   const coach = game.coaches?.[id];
-  const [years, setYears] = useState(2);
   if (!coach) return <div className="notice">Allenatore non trovato.</div>;
   const season = game.meta.season;
-  const userId = game.meta.userTeamId;
   const team = coach.teamId !== null ? game.teams[coach.teamId] : null;
-  const terms = coach.teamId !== userId && !coach.retired ? coachTerms(game, coach.id, userId) : null;
-  const hire = async () => {
-    const { mutate, notify } = useGameStore.getState();
-    try {
-      await mutate((g) => hireCoach(g, coach.id, userId, years));
-      notify(`${coachFullName(coach)} è il nuovo allenatore.`);
-    } catch (e) {
-      notify(e instanceof Error ? e.message : String(e), 'err');
-    }
-  };
   const career = [...coach.career].reverse();
   return (
     <>
@@ -60,35 +46,6 @@ export function CoachPage({ id }: { id: number }) {
           </div>
         </div>
       </div>
-      {terms && (
-        <div className="toolbar">
-          {terms.willing ? (
-            <>
-              <select value={years} onChange={(e) => setYears(Number(e.target.value))} aria-label="Durata del contratto">
-                {[1, 2, 3].map((y) => (
-                  <option key={y} value={y}>
-                    {y} {y === 1 ? 'stagione' : 'stagioni'}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="btn-primary"
-                onClick={() =>
-                  confirm(
-                    `Ingaggiare ${coachFullName(coach)} a ${money(terms.salary)} l'anno?` +
-                      (terms.compensation ? ` Indennizzo: ${money(terms.compensation)}.` : '') +
-                      (terms.severance ? ` Buonuscita all'allenatore attuale: ${money(terms.severance)}.` : ''),
-                  ) && void hire()
-                }
-              >
-                Ingaggia ({money(terms.salary)} / anno)
-              </button>
-            </>
-          ) : (
-            <span className="muted">{terms.reason}</span>
-          )}
-        </div>
-      )}
       <div className="grid grid-3">
         <Card title="Attributi">
           <CoachAttributes coach={coach} />

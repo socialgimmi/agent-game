@@ -1,4 +1,4 @@
-import { MARKET } from '../config';
+import { CALENDAR, MARKET } from '../config';
 import { nextDay } from '../league/round';
 import type { GameState } from '../types';
 
@@ -15,14 +15,19 @@ export interface WindowStatus {
  * contracts renewed at any time.
  */
 export function windowStatus(state: GameState): WindowStatus {
-  if (state.meta.phase === 'offseason') return { open: true, name: 'estiva', info: 'Chiude a inizio stagione' };
-  if (state.meta.phase === 'seasonOver') return { open: false, name: null, info: 'Riapre a fine stagione' };
-  const r = nextDay(state);
-  if (r === null) return { open: false, name: null, info: 'Riapre a fine stagione' };
-  if (r <= MARKET.summerTailRounds) return { open: true, name: 'estiva', info: 'Chiude dopo le prime giornate' };
-  if (r >= MARKET.winterFrom && r <= MARKET.winterTo) return { open: true, name: 'invernale', info: 'Chiude a metà stagione' };
-  if (r < MARKET.winterFrom) return { open: false, name: null, info: 'Riapre a metà stagione (gennaio)' };
-  return { open: false, name: null, info: 'Riapre a fine stagione' };
+  const { week, phase } = state.meta;
+  const weeks = (n: number) => (n <= 1 ? '1 settimana' : `${n} settimane`);
+  // Weeks in which matchday N is played: summerWeeks + N. Actions of a week come before its matches.
+  const summerEnd = CALENDAR.summerWeeks + MARKET.summerTailRounds;
+  const winterStart = CALENDAR.summerWeeks + MARKET.winterFrom;
+  const winterEnd = CALENDAR.summerWeeks + MARKET.winterTo;
+  const closed = (reopens: number): WindowStatus => ({ open: false, name: null, info: `Riapre tra ${weeks(reopens - week)}` });
+  if (phase === 'offseason') return { open: true, name: 'estiva', info: `Chiude tra ${weeks(summerEnd + 1 - week)}` };
+  const r = phase === 'seasonOver' ? null : nextDay(state);
+  if (r === null) return closed(CALENDAR.weeksPerYear + 1);
+  if (r <= MARKET.summerTailRounds) return { open: true, name: 'estiva', info: `Chiude tra ${weeks(summerEnd + 1 - week)}` };
+  if (r >= MARKET.winterFrom && r <= MARKET.winterTo) return { open: true, name: 'invernale', info: `Chiude tra ${weeks(winterEnd + 1 - week)}` };
+  return closed(r < MARKET.winterFrom ? winterStart : CALENDAR.weeksPerYear + 1);
 }
 
 export function isWindowOpen(state: GameState): boolean {

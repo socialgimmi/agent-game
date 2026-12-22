@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { POSITIONS } from '../../engine/types';
 import { seasonLeaders, type LeaderRow } from '../../engine/league/stats';
-import { playerOvr } from '../../engine/ratings';
+import { isClient } from '../../engine/agent/agent';
 import { useGame } from '../../store/gameStore';
-import { Ovr, PosBadge } from '../components/Badges';
+import { LevelCell, levelOf, PosBadge } from '../components/Badges';
 import { PlayerCell, TeamLink } from '../components/Links';
 import { PageHead } from '../components/Page';
 import { SortableTable, type Column } from '../components/SortableTable';
 import { seasonLabel } from '../format';
-import { competitionName, LeaguePicker, userCompetitionId } from '../leagues';
+import { competitionName, LeaguePicker, homeCompetitionId } from '../leagues';
 
 type Tab = 'marcatori' | 'assist' | 'voti' | 'portieri' | 'disciplina';
 
@@ -17,7 +17,7 @@ export function StatsPage() {
   const [tab, setTab] = useState<Tab>('marcatori');
   const seasons = [...new Set(Object.values(game.players).flatMap((p) => p.stats.map((s) => s.season)))].sort((a, b) => b - a);
   const [season, setSeason] = useState(seasons[0] ?? game.meta.season);
-  const [comp, setComp] = useState(() => userCompetitionId(game));
+  const [comp, setComp] = useState(() => homeCompetitionId(game));
   const all = seasonLeaders(game, season, comp);
   const minApps = Math.max(1, Math.floor(Math.max(0, ...all.map((r) => r.totals.appearances)) / 3));
 
@@ -34,7 +34,7 @@ export function StatsPage() {
     { key: 'name', label: 'Giocatore', sort: (r) => r.player.lastName, render: (r) => <PlayerCell game={game} player={r.player} size={30} /> },
     { key: 'role', label: 'Ruolo', sort: (r) => POSITIONS.indexOf(r.player.position), render: (r) => <PosBadge pos={r.player.position} /> },
     { key: 'team', label: 'Squadra', sort: (r) => game.teams[r.teamId].name, render: (r) => <TeamLink team={game.teams[r.teamId]} short size={18} /> },
-    { key: 'ovr', label: 'OVR', numeric: true, sort: (r) => playerOvr(r.player), render: (r) => <Ovr value={playerOvr(r.player)} /> },
+    { key: 'ovr', label: 'Livello', title: 'Livello stimato', numeric: true, sort: (r) => levelOf(game, r.player), render: (r) => <LevelCell game={game} p={r.player} /> },
     { key: 'apps', label: 'PG', title: 'Presenze', numeric: true, sort: (r) => t(r).appearances, render: (r) => t(r).appearances },
     { key: 'min', label: 'Min', numeric: true, sort: (r) => t(r).minutes, render: (r) => t(r).minutes },
   ];
@@ -91,7 +91,7 @@ export function StatsPage() {
         columns={[...common, ...extra[tab]]}
         rowKey={(r) => r.player.id}
         defaultSort={{ key: defaultKey, desc: true }}
-        rowClass={(r) => (r.teamId === game.meta.userTeamId ? 'user-row' : undefined)}
+        rowClass={(r) => (isClient(r.player) ? 'user-row' : undefined)}
         testId="stats"
       />
       </div>

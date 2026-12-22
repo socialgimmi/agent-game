@@ -131,10 +131,16 @@ export function resolveMovements(state: GameState, tables: Tables, rng: Rng): Mo
   const addPlayoff = (leagueId: string, rec: PlayoffRecord) => result.playoffs.set(leagueId, [...(result.playoffs.get(leagueId) ?? []), rec]);
 
   for (const rule of MOVEMENTS) {
-    const upper = compTables(tables, rule.upper)[0];
+    const uppers = compTables(tables, rule.upper);
+    // Playouts and barrages involve single-table upper leagues only.
+    const upper = uppers[0];
     const lowers = compTables(tables, rule.lower);
     if (!upper || lowers.length === 0) continue;
-    const down: number[] = upper.slice(upper.length - rule.relegateDirect).map((r) => r.teamId);
+    const down: number[] = uppers.flatMap((t) => t.slice(t.length - rule.relegateDirect).map((r) => r.teamId));
+    if (rule.relegateWorst) {
+      const next = uppers.map((t) => t[t.length - rule.relegateDirect - 1]).filter(Boolean).sort(compareRows);
+      down.push(...next.slice(-rule.relegateWorst).map((r) => r.teamId));
+    }
     const up: number[] = lowers.flatMap((t) => t.slice(0, rule.promoteDirect).map((r) => r.teamId));
 
     if (rule.upperPlayout) {

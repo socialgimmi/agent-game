@@ -1,27 +1,26 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { CUP } from '../../engine/config';
-import { cupCountries, cupFixtures, cupId, cupName, cupRoundName, cupRounds, cupRun, cupTies, teamCup } from '../../engine/cup/cup';
-import { LEAGUE_BY_ID, LEAGUES } from '../../engine/leagues/leagues';
+import { cupCountries, cupFixtures, cupId, cupName, cupRoundName, cupRounds, cupTies } from '../../engine/cup/cup';
+import { LEAGUES } from '../../engine/leagues/leagues';
 import { leagueEcon } from '../../engine/leagues/economy';
 import { topScorers } from '../../engine/league/stats';
 import type { PlayoffRecord } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { Bracket } from '../components/Bracket';
-import { Flag } from '../components/Flag';
 import { FixtureRow } from '../components/FixtureRow';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
+import { clientTeams } from '../leagues';
 import { money, regionName, seasonLabel } from '../format';
 
 /** National cups: draw, rounds, results and roll of honour of each country. */
 export function CupsPage() {
   const game = useGame();
   const season = game.meta.season;
-  const userId = game.meta.userTeamId;
+  const clubs = clientTeams(game);
   const countries = cupCountries(game);
-  const userCountry = LEAGUE_BY_ID[game.teams[userId].leagueId]?.country ?? countries[0];
-  const [country, setCountry] = useState(userCountry);
+  const [country, setCountry] = useState(() => (countries.includes(game.agent.country) ? game.agent.country : countries[0]));
   const id = cupId(country);
   const comp = game.competitions.find((c) => c.id === id && c.season === season) ?? null;
   const pastSeasons = (game.cups ?? []).filter((c) => c.compId === id).map((c) => c.season).sort((a, b) => b - a);
@@ -41,8 +40,6 @@ export function CupsPage() {
   const record: PlayoffRecord = { name: cupName(country), leagueId: '', ties: ties.filter((t) => lateRounds.has(t.round)), winnerId: archive?.winnerId ?? -1, outcome: '' };
   const honours = (game.cups ?? []).filter((c) => c.compId === id).sort((a, b) => b.season - a.season);
   const scorers = live ? topScorers(game, season, id, 8) : [];
-  const userCup = teamCup(game, userId);
-  const userRun = userCup ? cupRun(game, userId) : null;
   const econ = leagueEcon(LEAGUES.find((l) => l.country === country && l.level === 1)?.id);
 
   const pick = (c: string) => {
@@ -76,11 +73,6 @@ export function CupsPage() {
           )}
         </div>
       </PageHead>
-      {userCup && userCup.id === id && userRun && (
-        <div className="notice" data-testid="user-cup-run">
-          <Flag regionId={country} size={18} /> La tua squadra nella {userCup.name}: <b>{userRun}</b>
-        </div>
-      )}
       {!live && !archive ? (
         <div className="card empty">
           {game.meta.phase === 'offseason'
@@ -201,7 +193,7 @@ export function CupsPage() {
               </thead>
               <tbody>
                 {honours.map((e) => (
-                  <tr key={e.season} className={e.winnerId === userId ? 'user-row' : undefined}>
+                  <tr key={e.season} className={clubs.has(e.winnerId) ? 'user-row' : undefined}>
                     <td>{seasonLabel(e.season)}</td>
                     <td>
                       <TeamLink team={game.teams[e.winnerId]} size={18} />

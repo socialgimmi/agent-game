@@ -1,9 +1,40 @@
 import { POSITION_LABEL, POSITION_NAME, POSITION_ROLE } from '../../engine/positions';
-import type { Player, Position } from '../../engine/types';
+import { estimatePlayer, type Range } from '../../engine/agent/estimate';
+import type { GameState, Player, Position } from '../../engine/types';
 import { ratingClass } from '../format';
 
 export function Ovr({ value, size }: { value: number; size?: 'lg' }) {
   return <span className={`ovr ${ratingClass(value)} ${size ?? ''}`}>{value}</span>;
+}
+
+/** Middle of the estimated range: used to sort without giving away the real value. */
+export function levelOf(game: GameState, p: Player): number {
+  const { ovr } = estimatePlayer(game, p);
+  return (ovr.low + ovr.high) / 2;
+}
+
+function RangeBadge({ range, exact, size, title }: { range: Range; exact: boolean; size?: 'lg'; title: string }) {
+  if (exact) return <Ovr value={range.high} size={size} />;
+  return (
+    <span className={`ovr est ${ratingClass((range.low + range.high) / 2)} ${size ?? ''}`} title={title}>
+      {range.low === range.high ? range.low : `${range.low}–${range.high}`}
+    </span>
+  );
+}
+
+/** Current level of a player as the agent sees it: exact for his clients, a range for the others. */
+export function LevelCell({ game, p, size }: { game: GameState; p: Player; size?: 'lg' }) {
+  const e = estimatePlayer(game, p);
+  return <RangeBadge range={e.ovr} exact={e.exact} size={size} title="Livello stimato: può essere sbagliato" />;
+}
+
+export function PotentialCell({ game, p }: { game: GameState; p: Player }) {
+  const { potential } = estimatePlayer(game, p);
+  return (
+    <span className="pot-range" title="Potenziale stimato: può essere sbagliato">
+      {potential.low === potential.high ? potential.low : `${potential.low}–${potential.high}`}
+    </span>
+  );
 }
 
 export function RoleBadge({ role }: { role: string }) {
@@ -38,7 +69,7 @@ export function StatusBadges({ p, season }: { p: Player; season?: number }) {
       {p.intlAway && <span className="badge loan" title="Impegnato con la nazionale in Coppa d'Africa">Nazionale</span>}
       {p.loan && <span className="badge loan">Prestito</span>}
       {p.transferListed && <span className="badge listed">In vendita</span>}
-      {season !== undefined && p.squad === 'senior' && p.contract.expiresSeason <= season && <span className="badge">Scade</span>}
+      {season !== undefined && p.squad === 'senior' && p.teamId !== null && p.contract.expiresSeason <= season && <span className="badge">Scade</span>}
     </>
   );
 }
