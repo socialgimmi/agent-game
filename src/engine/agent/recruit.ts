@@ -1,10 +1,11 @@
 /** Finding clients: who can be approached, the chance of a yes, mandates. These functions MUTATE the state. */
 
-import { AGENT } from '../config';
+import { AGENT, PEOPLE } from '../config';
 import { ageOf, playerOvr } from '../ratings';
 import { Rng } from '../rng';
-import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player } from '../types';
+import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player, type PromiseKind } from '../types';
 import { agentLevel, book, clientCapacity, isLocalClub, mandateOf, sendMessage, spendDays, teamCountryOf, worksIn } from './agent';
+import { freshBond, newPromise, promiseObstacle } from './people';
 import { absoluteWeek } from './time';
 
 export type Outcome = { ok: true; message: string } | { ok: false; reason: string };
@@ -50,6 +51,8 @@ export function approachObstacle(state: GameState, p: Player): string | null {
 export interface MandateTerms {
   commission: number;
   years: number;
+  /** What the agent promises to get the mandate. */
+  promise?: PromiseKind;
 }
 
 /** Terms brought within the rules (minors: one season, no commission). */
@@ -58,6 +61,7 @@ export function legalTerms(state: Pick<GameState, 'meta'>, p: Player, t: Mandate
   return {
     commission: minor ? 0 : Math.max(AGENT.commissionMin, Math.min(AGENT.commissionMax, t.commission)),
     years: Math.max(1, Math.min(minor ? AGENT.minorMaxYears : AGENT.mandateMaxYears, Math.round(t.years))),
+    ...(t.promise ? { promise: t.promise } : {}),
   };
 }
 
@@ -80,6 +84,7 @@ export function approachChance(state: GameState, p: Player, terms: MandateTerms)
   if (minor) factors.push({ label: 'Consenso della famiglia', effect: C.family + a.skills.legal * C.perLegalFamily });
   else factors.push({ label: 'Commissione richiesta', effect: -(t.commission - C.commissionReference) * 100 * C.perCommissionPoint });
   if (t.years > 1) factors.push({ label: 'Durata del mandato', effect: -(t.years - 1) * C.perExtraYear });
+  if (t.promise) factors.push({ label: 'La tua promessa', effect: PEOPLE.promises.approachBonus });
   if (p.teamId === null) factors.push({ label: 'È senza squadra', effect: C.free });
   else if (isLocalClub(a, state.teams[p.teamId])) factors.push({ label: 'Gioca nella tua zona', effect: C.sameZone });
   const sum = factors.reduce((s, f) => s + f.effect, C.base);
@@ -93,6 +98,8 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
   const obstacle = approachObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
   const t = legalTerms(state, p, terms);
+  const broken = t.promise ? promiseObstacle(state, p, t.promise) : null;
+  if (broken) return { ok: false, reason: broken };
   const { chance } = approachChance(state, p, t);
   spendDays(state, AGENT.days.approach);
   book(state, 'travel', -tripCost(state, p), `Viaggio per incontrare ${fullName(p)}`, p.id);
@@ -108,7 +115,9 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
     commission: t.commission,
     trust: AGENT.trust.start,
     teamId: p.teamId,
+    ...freshBond(state),
   };
+  if (t.promise) mandate.promises.push(newPromise(state, p, t.promise));
   state.agent.mandates.push(mandate);
   p.agentId = USER_AGENT;
   sendMessage(state, {
@@ -158,6 +167,9 @@ export function endMandate(state: GameState, playerId: number): void {
   a.mandates = a.mandates.filter((m) => m.playerId !== playerId);
   a.deals = a.deals.filter((d) => d.playerId !== playerId);
   a.searches = a.searches.filter((id) => id !== playerId);
+  a.loanSearches = a.loanSearches.filter((id) => id !== playerId);
+  a.buzz = a.buzz.filter((id) => id !== playerId);
+  a.events = a.events.filter((e) => e.playerId !== playerId);
   for (const o of a.offers) if (o.playerId === playerId && o.status === 'pending') o.status = 'withdrawn';
   const p = state.players[playerId];
   if (p && p.agentId === USER_AGENT) p.agentId = null;

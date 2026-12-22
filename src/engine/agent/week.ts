@@ -1,14 +1,17 @@
 /** What happens to the agency every week and at the turn of the season. MUTATES the state. */
 
-import { AGENT, CALENDAR } from '../config';
+import { AGENT, CALENDAR, PEOPLE, TALKS } from '../config';
 import { nextDay, playDay } from '../league/round';
 import { isWindowOpen } from '../market/window';
 import { Rng } from '../rng';
 import { advanceMarketDay, finishSeason, startSeason } from '../season/offseason';
 import type { GameState, Player } from '../types';
 import { book, changeTrust, clientsOf, mandateOf, recordCash, sendMessage } from './agent';
-import { clubWantsToKeep, gatherOffers, makeOffer, pendingOffers, renewalKind, silenceReason } from './offers';
+import { changeDirectors, fadeRelations } from './directors';
+import { clubWantsToKeep, gatherLoans, gatherOffers, makeOffer, pendingOffers, renewalKind, silenceReason } from './offers';
+import { changeMorale, peopleWeek } from './people';
 import { endMandate } from './recruit';
+import { weeklyRaise } from './talks';
 import { absoluteWeek } from './time';
 
 const fullName = (p: Player) => `${p.firstName} ${p.lastName}`;
@@ -25,13 +28,18 @@ export function agentWeek(state: GameState): void {
   for (const o of pendingOffers(state)) {
     const p = state.players[o.playerId];
     const own = o.kind === 'renewal' || o.kind === 'firstPro';
-    const stale = !p || p.retired || (own ? p.teamId !== o.clubId : o.kind === 'free' ? p.teamId !== null : p.teamId === null || !isWindowOpen(state));
+    const stale = !p || p.retired || (own ? p.teamId !== o.clubId : o.kind === 'free' ? p.teamId !== null : p.teamId === null || !!p.loan || !isWindowOpen(state));
     if (!stale && o.expiresWeek > now) continue;
     o.status = 'expired';
     if (p && !p.retired) sendMessage(state, { kind: 'offer', title: `Offerta scaduta: ${fullName(p)}`, text: `${state.teams[o.clubId].name} non aspetta più una risposta.`, playerId: p.id, teamId: o.clubId });
   }
 
-  // 2. Clients: retirements, clubs left, trust.
+  // 2. What the clients think of the week; the directors slowly forget.
+  peopleWeek(state, rng);
+  fadeRelations(state);
+  sellOnPayments(state);
+
+  // 3. Clients: retirements, clubs left, trust.
   for (const m of [...a.mandates]) {
     const p = state.players[m.playerId];
     if (!p || p.retired) {
@@ -51,16 +59,28 @@ export function agentWeek(state: GameState): void {
       sendMessage(state, { kind: 'mandate', title: `${fullName(p)} revoca il mandato`, text: 'Non ha più fiducia in te e si affida ad altri.', playerId: p.id });
       endMandate(state, p.id);
       a.refusals[p.id] = now + AGENT.approach.cooldownWeeks * 2;
-    }
+    } else if (m.trust < PEOPLE.warnTrust && !m.warned) {
+      m.warned = true;
+      sendMessage(state, { kind: 'client', title: `${fullName(p)} sta perdendo fiducia`, text: `Se continua così revocherà il mandato. Mantieni le promesse, rispondi ai suoi problemi o trovagli una sistemazione migliore.`, playerId: p.id });
+    } else if (m.trust > PEOPLE.warnTrust + 10) delete m.warned;
   }
 
-  // 3. Answers of the clubs, spontaneous interest and renewals.
+  // 4. Answers of the clubs, spontaneous interest and renewals.
   const O = AGENT.offers;
   const searched = new Set(a.searches);
+  const loans = new Set(a.loanSearches);
+  const buzz = new Set(a.buzz);
   a.searches = [];
+  a.loanSearches = [];
+  a.buzz = [];
   for (const p of clientsOf(state)) {
-    if (searched.has(p.id)) {
-      const wanted = O.searchBase + a.skills.network * O.searchPerNetwork;
+    const raised = weeklyRaise(state, p.id, rng);
+    if (raised) sendMessage(state, { kind: 'offer', title: `${state.teams[raised.clubId].name} rilancia per ${fullName(p)}`, text: `Sa di avere concorrenza: ora offre ${raised.salary.toLocaleString('it-IT')} € l’anno.`, playerId: p.id, teamId: raised.clubId, offerId: raised.id });
+    if (loans.has(p.id) && gatherLoans(state, p, Math.round(O.searchBase + a.skills.network * O.searchPerNetwork), rng) === 0) {
+      sendMessage(state, { kind: 'client', title: `Nessun prestito per ${fullName(p)}`, text: 'Nessun club può dargli più spazio di quello che ha ora, o permettersi il suo stipendio.', playerId: p.id });
+    }
+    if (searched.has(p.id) || buzz.has(p.id)) {
+      const wanted = (searched.has(p.id) ? O.searchBase + a.skills.network * O.searchPerNetwork : 0) + (buzz.has(p.id) ? PEOPLE.rumour.extraClubs : 0);
       const count = Math.floor(wanted) + (rng.chance(wanted % 1) ? 1 : 0);
       if (gatherOffers(state, p, count, rng) === 0) {
         sendMessage(state, { kind: 'client', title: `Nessuna offerta per ${fullName(p)}`, text: silenceReason(state, p), playerId: p.id });
@@ -72,10 +92,42 @@ export function agentWeek(state: GameState): void {
     if (time && rng.chance(kind === 'firstPro' ? 0.5 : O.renewalChance) && clubWantsToKeep(state, p)) makeOffer(state, p, p.teamId!, kind, 0, rng);
   }
 
-  // 4. Housekeeping.
+  // 5. Housekeeping.
   a.offers = a.offers.filter((o) => o.status === 'pending' || now - o.week <= CALENDAR.weeksPerYear);
   for (const id of Object.keys(a.refusals)) if (a.refusals[Number(id)] <= now) delete a.refusals[Number(id)];
   recordCash(state);
+}
+
+/** A club that sold a player pays the share agreed with the agent (also if he is no longer a client). */
+function sellOnPayments(state: GameState): void {
+  const a = state.agent;
+  a.sellOns = a.sellOns.filter((x) => {
+    const p = state.players[x.playerId];
+    if (!p || p.retired) return false;
+    if ((p.loan ? p.loan.fromTeamId : p.teamId) === x.clubId) return true;
+    const move = [...(p.moves ?? [])].reverse().find((m) => m.fromTeamId === x.clubId && !m.loan);
+    const amount = Math.round((move?.fee ?? 0) * x.share);
+    if (amount > 0) {
+      state.teams[x.clubId].finances.cash -= amount;
+      book(state, 'transferFee', amount, `Quota sulla rivendita di ${fullName(p)} (${state.teams[x.clubId].name})`, p.id);
+      sendMessage(state, { kind: 'money', title: `Quota sulla rivendita di ${fullName(p)}`, text: `${state.teams[x.clubId].name} lo ha venduto e ti deve ${amount.toLocaleString('it-IT')} €.`, playerId: p.id });
+    }
+    return false;
+  });
+}
+
+/** Bonuses for the appearances of the season just ended, and the agent's share. */
+function appearanceBonuses(state: GameState, season: number): void {
+  for (const d of state.agent.deals) {
+    const p = state.players[d.playerId];
+    const m = mandateOf(state, d.playerId);
+    if (!d.bonus || !p || !m || d.expiresSeason < season) continue;
+    const games = p.stats.filter((s) => s.season === season && s.teamId === d.clubId).reduce((n, s) => n + s.appearances, 0);
+    if (games < TALKS.bonusAppearances) continue;
+    state.teams[d.clubId].finances.cash -= d.bonus;
+    changeMorale(m, 4);
+    book(state, 'commission', Math.round(d.bonus * d.commission), `Commissione sul bonus presenze di ${fullName(p)}`, p.id);
+  }
 }
 
 /**
@@ -85,6 +137,9 @@ export function agentWeek(state: GameState): void {
 export function agentNewSeason(state: GameState): void {
   const a = state.agent;
   const season = state.meta.season;
+  appearanceBonuses(state, season - 1);
+  const known = changeDirectors(state, Rng.fromSeed(`${state.meta.seed}:direttori:${season}`));
+  if (known.length > 0) sendMessage(state, { kind: 'info', title: known.length === 1 ? 'Un nuovo direttore sportivo' : 'Nuovi direttori sportivi', text: `${known.map((id) => state.teams[id].name).join(', ')}: chi è arrivato non ti conosce, si riparte da zero.` });
   a.deals = a.deals.filter((d) => {
     const p = state.players[d.playerId];
     if (!p || p.retired || d.expiresSeason < season) return false;

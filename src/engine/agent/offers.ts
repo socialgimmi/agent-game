@@ -3,18 +3,22 @@
  * they offer, how they answer to requests, and the signing. MUTATES the state.
  */
 
-import { AGENT, CONTRACTS, GENERATION, TRANSFERS } from '../config';
+import { AGENT, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, TALKS, TRANSFERS } from '../config';
 import { clubPayroll } from '../finance/finance';
-import { playerEcon, wageFactor } from '../leagues/economy';
+import { playerEcon, valueFactor, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
-import { askingPrice, canAfford, canLetGo, joiningSalary, rankInSquad, transferPlayer } from '../market/transfers';
+import { invalidateRoster } from '../league/roster';
+import { askingPrice, canAfford, canLetGo, dropFromTactics, joiningSalary, logMove, rankInSquad, transferPlayer } from '../market/transfers';
 import { replenishSquad } from '../market/squad';
 import { isWindowOpen } from '../market/window';
-import { ageOf, playerOvr, roundMoney, salaryDemand } from '../ratings';
+import { ageOf, marketValue, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import { Rng } from '../rng';
-import type { ContractOffer, ContractOfferKind, GameState, Player, SquadRole } from '../types';
+import type { ContractOffer, ContractOfferKind, GameState, OfferTerms, Player, SquadRole } from '../types';
 import { agentLevel, book, changeTrust, gainReputation, isClient, isLocalClub, mandateOf, sendMessage, spendDays, teamCountryOf, worksIn } from './agent';
-import type { Outcome } from './recruit';
+import { directorOf, relationOf, remember } from './directors';
+import { changeMorale, isHomeClub, personalityOf } from './people';
+import { isMinor, type Outcome } from './recruit';
+import { packageCost } from './talks';
 import { absoluteWeek } from './time';
 
 const fullName = (p: Player) => `${p.firstName} ${p.lastName}`;
@@ -55,7 +59,7 @@ export function maxContractYears(state: Pick<GameState, 'meta'>, p: Player): num
 }
 
 /** A client who has just joined a club does not move again for a while. */
-function justMoved(state: GameState, p: Player): boolean {
+export function justMoved(state: GameState, p: Player): boolean {
   return state.agent.offers.some((o) => o.playerId === p.id && o.status === 'signed' && o.clubId === p.teamId && (o.kind === 'transfer' || o.kind === 'free') && absoluteWeek(state) - o.week < AGENT.settleWeeks);
 }
 
@@ -64,8 +68,9 @@ export function interestedClubs(state: GameState, p: Player): { clubId: number; 
   const a = state.agent;
   const O = AGENT.offers;
   const free = p.teamId === null;
-  if (!free && (!isWindowOpen(state) || p.loan || justMoved(state, p) || !canLetGo(state, p).ok)) return [];
-  const fee = free ? 0 : askingPrice(state, p);
+  if (!free && (!isWindowOpen(state) || p.loan || justMoved(state, p) || (!canLetGo(state, p).ok && !p.contract.clause))) return [];
+  // A release clause caps the price, whatever his club thinks.
+  const fee = free ? 0 : Math.min(askingPrice(state, p), p.contract.clause || Infinity);
   const level = perceivedLevel(state, p);
   const slack = state.meta.phase === 'offseason' ? 2 : 0;
   const reach = agentLevel(a).maxClubReputation;
@@ -73,6 +78,8 @@ export function interestedClubs(state: GameState, p: Player): { clubId: number; 
   const out: { clubId: number; fee: number; weight: number }[] = [];
   for (const t of state.teams) {
     if (t.id === p.teamId || refused.has(t.id) || t.reputation > reach || !worksIn(a, teamCountryOf(t))) continue;
+    const relation = relationOf(state, t.id).score;
+    if (relation < DIRECTORS.closedBelow) continue;
     // A player under contract moves only to a club of comparable or higher standing.
     if (!free && t.reputation < state.teams[p.teamId!].reputation - 6) continue;
     const starters = GENERATION.startersPerRole[p.role];
@@ -83,7 +90,35 @@ export function interestedClubs(state: GameState, p: Player): { clubId: number; 
     if (level < lastRotation || (!free && playerOvr(p) > (rivals[0] ?? 0) + 6)) continue;
     if (!canAfford(state, t.id, fee, fairSalary(state, p, t.id) * O.first[0], 0, slack).ok) continue;
     const place = isLocalClub(a, t) ? O.sameZone : teamCountryOf(t) === a.country ? O.sameCountry : 1;
-    out.push({ clubId: t.id, fee, weight: place * (1 + Math.max(0, level - lastStarter)) });
+    out.push({ clubId: t.id, fee, weight: place * (1 + Math.max(0, level - lastStarter)) * Math.max(0.1, 1 + relation * DIRECTORS.weightPerPoint) });
+  }
+  return out;
+}
+
+/** Whether his club would lend the client. */
+function canBeLent(state: GameState, p: Player): boolean {
+  if (p.teamId === null || p.loan || !canLetGo(state, p).ok || p.contract.expiresSeason < state.meta.season) return false;
+  return p.squad === 'youth' || ageOf(p, state.meta.season) <= AGENT.loan.youngAge || rankInSquad(state, p) > AGENT.loan.minRank;
+}
+
+/** Clubs that would take the client on loan and play him more than he plays now. */
+export function loanClubs(state: GameState, p: Player): { clubId: number; weight: number }[] {
+  if (!isWindowOpen(state) || !canBeLent(state, p) || justMoved(state, p)) return [];
+  const a = state.agent;
+  const now = absoluteWeek(state);
+  const reach = agentLevel(a).maxClubReputation;
+  const order: SquadRole[] = ['riserva', 'rotazione', 'titolare'];
+  const current = p.squad === 'youth' ? 0 : order.indexOf(squadRoleAt(state, p, p.teamId!));
+  const heard = new Set(a.offers.filter((o) => o.playerId === p.id && (o.status === 'pending' || now - o.week < AGENT.approach.cooldownWeeks)).map((o) => o.clubId));
+  const slack = state.meta.phase === 'offseason' ? 2 : 0;
+  const out: { clubId: number; weight: number }[] = [];
+  for (const t of state.teams) {
+    if (t.id === p.teamId || heard.has(t.id) || t.reputation > reach || !worksIn(a, teamCountryOf(t))) continue;
+    const relation = relationOf(state, t.id).score;
+    if (relation < DIRECTORS.closedBelow || t.reputation < state.teams[p.teamId!].reputation - 25) continue;
+    const role = order.indexOf(squadRoleAt(state, p, t.id));
+    if (role === 0 || role < current || (role === current && role < 2) || !canAfford(state, t.id, 0, p.contract.salary, 0, slack).ok) continue;
+    out.push({ clubId: t.id, weight: (role + 1) * (isLocalClub(a, t) ? AGENT.offers.sameZone : 1) * Math.max(0.1, 1 + relation * DIRECTORS.weightPerPoint) });
   }
   return out;
 }
@@ -97,30 +132,46 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
   const own = p.teamId === clubId;
   const room = team.finances.wageBudget - clubPayroll(state, clubId) + (own ? p.contract.salary : 0);
   const skill = a.skills.negotiation;
-  const wish = fair * (rng.float(O.ceiling[0], O.ceiling[1]) + (skill - AGENT.baseSkill) * O.ceilingPerNegotiation);
+  const relation = relationOf(state, clubId).score;
+  const wish = fair * (rng.float(O.ceiling[0], O.ceiling[1]) + (skill - AGENT.baseSkill) * O.ceilingPerNegotiation) * (1 + relation * DIRECTORS.limitPerPoint);
   // For its own players a club always finds at least what it pays now.
   const maxSalary = roundMoney(Math.max(own ? p.contract.salary : 0, Math.min(wish, room)));
   const salary = roundMoney(Math.min(maxSalary, Math.max(own && kind !== 'firstPro' ? p.contract.salary * 0.9 : 0, fair * rng.float(O.first[0], O.first[1]))));
   if (salary < fair * 0.6) return null;
-  const longest = maxContractYears(state, p);
+  const T = TALKS.opening;
+  const terms: OfferTerms = {
+    salary,
+    years: rng.int(1, maxContractYears(state, p)),
+    signingBonus: roundMoney(salary * rng.float(T.signing[0], T.signing[1])),
+    bonus: roundMoney(salary * rng.float(T.bonus[0], T.bonus[1])),
+    clause: 0,
+    sellOn: 0,
+    agentFee: isMinor(state, p) || !mandateOf(state, p.id)?.commission ? 0 : roundMoney(salary * T.agentFee),
+  };
+  const value = marketValue(playerOvr(p), p.potential, ageOf(p, state.meta.season), valueFactor(playerEcon(state, clubId)));
+  const cost = packageCost({ value }, terms);
+  const maxCost = Math.max(cost, maxSalary);
   const offer: ContractOffer = {
+    ...terms,
     id: a.nextId++,
     kind,
     playerId: p.id,
     clubId,
     week: absoluteWeek(state),
     expiresWeek: absoluteWeek(state) + O.lifetimeWeeks,
-    salary,
-    years: rng.int(1, longest),
     fee,
+    value,
     squadRole: squadRoleAt(state, p, clubId),
     status: 'pending',
-    maxSalary: Math.max(salary, maxSalary),
-    patience: rng.int(O.patience[0], O.patience[1]) + Math.floor(Math.max(0, skill - AGENT.baseSkill) / O.negotiationPerRound),
+    maxCost,
+    tolerance: cost + (maxCost - cost) * TALKS.openingTolerance,
+    // Never on the last chance from the start: the club gives a warning first.
+    patience: Math.max(1, rng.int(O.patience[0], O.patience[1]) + DIRECTORS.styles[directorOf(state, clubId).style].patience + Math.floor(Math.max(0, skill - AGENT.baseSkill) / O.negotiationPerRound)),
     rounds: 0,
+    log: [],
   };
   a.offers.push(offer);
-  const what = { renewal: 'propone il rinnovo', firstPro: 'offre il primo contratto da professionista', transfer: 'vuole acquistarlo', free: 'vuole ingaggiarlo' }[kind];
+  const what = { renewal: 'propone il rinnovo', firstPro: 'offre il primo contratto da professionista', transfer: 'vuole acquistarlo', free: 'vuole ingaggiarlo', loan: 'lo vuole in prestito' }[kind];
   sendMessage(state, {
     kind: 'offer',
     title: `${team.name} ${what}: ${fullName(p)}`,
@@ -130,6 +181,39 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
     offerId: offer.id,
   });
   return offer;
+}
+
+/** A club asks for a client on loan until the end of the season: his contract does not change. */
+export function makeLoanOffer(state: GameState, p: Player, clubId: number): ContractOffer {
+  const a = state.agent;
+  const now = absoluteWeek(state);
+  const paid = !isMinor(state, p) && (mandateOf(state, p.id)?.commission ?? 0) > 0;
+  const agentFee = paid ? roundMoney(p.contract.salary * AGENT.loan.feeShare) : 0;
+  const offer: ContractOffer = {
+    id: a.nextId++, kind: 'loan', playerId: p.id, clubId, week: now, expiresWeek: now + AGENT.offers.lifetimeWeeks,
+    salary: p.contract.salary, years: 1, signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee,
+    fee: 0, value: p.value, squadRole: squadRoleAt(state, p, clubId), status: 'pending', maxCost: 0, tolerance: 0, patience: 0, rounds: 0, log: [],
+  };
+  a.offers.push(offer);
+  sendMessage(state, {
+    kind: 'offer',
+    title: `${state.teams[clubId].name} lo vuole in prestito: ${fullName(p)}`,
+    text: `Fino a giugno, ruolo: ${offer.squadRole}. Hai ${AGENT.offers.lifetimeWeeks} settimane per rispondere.`,
+    playerId: p.id, teamId: clubId, offerId: offer.id,
+  });
+  return offer;
+}
+
+export function gatherLoans(state: GameState, p: Player, count: number, rng: Rng): number {
+  let pool = loanClubs(state, p);
+  let made = 0;
+  while (made < count && pool.length > 0) {
+    const pick = rng.weighted(pool, (c) => c.weight);
+    pool = pool.filter((c) => c !== pick);
+    makeLoanOffer(state, p, pick.clubId);
+    made++;
+  }
+  return made;
 }
 
 /** Why nobody answered, as far as the agent can tell. */
@@ -180,6 +264,29 @@ export function searchClubs(state: GameState, playerId: number): Outcome {
   return { ok: true, message: `Hai proposto ${fullName(p)} ai club: le risposte arrivano la prossima settimana.` };
 }
 
+/** Why a loan cannot be looked for now (null = it can). */
+export function loanObstacle(state: GameState, p: Player): string | null {
+  if (!isClient(p)) return 'Non è un tuo assistito.';
+  if (p.teamId === null) return 'È senza squadra.';
+  if (p.loan) return 'È già in prestito.';
+  if (!isWindowOpen(state)) return 'Il mercato è chiuso.';
+  if (state.agent.loanSearches.includes(p.id)) return 'Stai già cercando un prestito: le risposte arrivano la prossima settimana.';
+  if (justMoved(state, p)) return 'Ha cambiato squadra da poco: per ora resta dov’è.';
+  if (p.contract.expiresSeason < state.meta.season || !canBeLent(state, p)) return 'Il suo club non vuole prestarlo: conta su di lui.';
+  if (state.agent.time < AGENT.days.search) return 'Non hai più tempo questa settimana.';
+  return null;
+}
+
+export function searchLoan(state: GameState, playerId: number): Outcome {
+  const p = state.players[playerId];
+  if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
+  const obstacle = loanObstacle(state, p);
+  if (obstacle) return { ok: false, reason: obstacle };
+  spendDays(state, AGENT.days.search);
+  state.agent.loanSearches.push(p.id);
+  return { ok: true, message: `Cerchi un prestito per ${fullName(p)}: le risposte arrivano la prossima settimana.` };
+}
+
 /** Whether his club would keep him, decided once per season. */
 export function clubWantsToKeep(state: GameState, p: Player): boolean {
   if (p.teamId === null || p.loan) return false;
@@ -222,29 +329,60 @@ export function askRenewal(state: GameState, playerId: number): Outcome {
 
 export type Opinion = 'entusiasta' | 'favorevole' | 'perplesso' | 'contrario';
 
-/** What the client thinks of an offer. He never signs one he is against. */
-export function clientOpinion(state: GameState, p: Player, offer: Pick<ContractOffer, 'clubId' | 'salary' | 'squadRole'>): { opinion: Opinion; reasons: string[] } {
-  const fair = fairSalary(state, p, offer.clubId);
+/** What the client thinks of an offer: money, place in the team, prestige, home, by his character. He never signs one he is against. */
+export function clientOpinion(state: GameState, p: Player, offer: Pick<ContractOffer, 'clubId' | 'squadRole'> & Partial<ContractOffer> & { salary: number }): { opinion: Opinion; reasons: string[] } {
+  const O = PEOPLE.opinion;
+  const who = personalityOf(state, p);
+  const m = mandateOf(state, p.id);
+  const weight = (k: typeof who.priority) => (who.priority === k ? O.priorityFactor : 1);
   const reasons: string[] = [];
-  const money = offer.salary / fair - 1;
-  let score = money;
-  if (money >= 0.05) reasons.push('lo stipendio è buono');
-  else if (money <= -0.08) reasons.push('lo stipendio è basso per il suo livello');
+  let score = 0;
+  if (offer.kind !== 'loan') {
+    const yearly = offer.salary + (offer.signingBonus ?? 0) / Math.max(1, offer.years ?? 1) + (offer.bonus ?? 0) / 2;
+    const money = yearly / fairSalary(state, p, offer.clubId) - 1;
+    score += money * weight('soldi');
+    if (money >= 0.05) reasons.push('lo stipendio è buono');
+    else if (money <= -0.08) reasons.push('lo stipendio è basso per il suo livello');
+    if (offer.clause && who.ambition >= 60) {
+      score += 0.04;
+      reasons.push('la clausola gli lascia una via d’uscita');
+    }
+  }
   if (offer.squadRole === 'titolare') {
-    score += 0.12;
+    score += 0.12 * weight('minutaggio');
     reasons.push('giocherebbe titolare');
   } else if (offer.squadRole === 'riserva') {
-    score -= 0.15;
+    score -= 0.15 * weight('minutaggio');
     reasons.push('partirebbe dalla panchina');
   }
   if (p.teamId === null) {
     score += 0.25;
     reasons.push('è senza squadra e vuole tornare a giocare');
-  } else if (p.teamId !== offer.clubId) {
-    const step = state.teams[offer.clubId].reputation - state.teams[p.teamId].reputation;
-    score += Math.max(-0.2, Math.min(0.2, step * 0.012));
-    if (step >= 4) reasons.push('il club è più prestigioso');
-    else if (step <= -4) reasons.push('il club è meno prestigioso');
+  } else {
+    const mood = ((m?.morale ?? PEOPLE.moraleStart) - PEOPLE.morale.rest) * O.perMorale;
+    const tie = (who.loyalty - 50) * O.perLoyalty;
+    if (p.teamId === offer.clubId) {
+      score += mood + tie;
+      if (mood <= -0.06) reasons.push('qui non è felice');
+      else if (tie >= 0.04) reasons.push('è legato alla squadra');
+    } else {
+      const loan = offer.kind === 'loan';
+      const step = state.teams[offer.clubId].reputation - state.teams[p.teamId].reputation;
+      if (!loan) score += Math.max(-0.2, Math.min(0.2, step * 0.012)) * weight('gloria');
+      score -= mood + tie;
+      if (!loan && step >= 4) reasons.push('il club è più prestigioso');
+      else if (!loan && step <= -4) reasons.push('il club è meno prestigioso');
+      if (mood <= -0.06) reasons.push('vuole cambiare aria');
+      else if (tie >= 0.04) reasons.push('lascerebbe a fatica la sua squadra');
+    }
+  }
+  const family = who.family.wish === 'casa' ? (O.familyHome * who.family.influence) / 100 : 0;
+  if (isHomeClub(state, p, offer.clubId)) {
+    score += O.home * weight('citta') + family;
+    if (who.priority === 'citta' || family >= 0.06) reasons.push('sarebbe vicino a casa');
+  } else if (who.priority === 'citta' || family >= 0.06) {
+    score -= O.home + family / 2;
+    reasons.push('sarebbe lontano da casa');
   }
   const opinion: Opinion = score >= 0.12 ? 'entusiasta' : score >= -0.06 ? 'favorevole' : score >= -0.25 ? 'perplesso' : 'contrario';
   return { opinion, reasons };
@@ -252,41 +390,6 @@ export function clientOpinion(state: GameState, p: Player, offer: Pick<ContractO
 
 function pendingById(state: GameState, offerId: number): ContractOffer | undefined {
   return state.agent.offers.find((o) => o.id === offerId && o.status === 'pending');
-}
-
-export type RequestResult =
-  | { result: 'accepted'; offer: ContractOffer }
-  | { result: 'raised'; offer: ContractOffer }
-  | { result: 'withdrawn'; message: string }
-  | { result: 'invalid'; message: string };
-
-/** The agent asks for a better salary and a contract length. */
-export function requestTerms(state: GameState, offerId: number, salary: number, years: number): RequestResult {
-  const o = pendingById(state, offerId);
-  if (!o) return { result: 'invalid', message: 'L’offerta non è più valida.' };
-  const p = state.players[o.playerId];
-  const longest = maxContractYears(state, p);
-  if (!(salary > 0) || !Number.isInteger(years) || years < 1 || years > longest) return { result: 'invalid', message: `Durata possibile: da 1 a ${longest} stagioni.` };
-  if (salary < o.salary) return { result: 'invalid', message: 'Stai chiedendo meno di quanto ti offrono.' };
-  if (!spendDays(state, AGENT.days.negotiate)) return { result: 'invalid', message: 'Non hai più tempo questa settimana.' };
-  o.rounds++;
-  if (salary <= o.maxSalary) {
-    o.salary = Math.round(salary);
-    o.years = years;
-    o.note = 'Il club accetta la tua richiesta.';
-    return { result: 'accepted', offer: o };
-  }
-  if (o.patience <= 0) {
-    o.status = 'withdrawn';
-    const message = `${state.teams[o.clubId].name} ritira l’offerta: le richieste sono troppo alte.`;
-    o.note = message;
-    return { result: 'withdrawn', message };
-  }
-  o.patience--;
-  o.salary = Math.max(o.salary, Math.min(o.maxSalary, roundMoney(o.salary + (o.maxSalary - o.salary) * AGENT.offers.concession)));
-  o.years = years;
-  o.note = o.patience <= 0 ? 'Il club alza l’offerta, ma dice che è l’ultima volta.' : 'Il club alza l’offerta, senza arrivare alla tua richiesta.';
-  return { result: 'raised', offer: o };
 }
 
 export function refuseOffer(state: GameState, offerId: number): Outcome {
@@ -298,6 +401,7 @@ export function refuseOffer(state: GameState, offerId: number): Outcome {
   const { opinion } = clientOpinion(state, p, o);
   const delta = opinion === 'entusiasta' ? AGENT.trust.refusedEnthusiast : opinion === 'favorevole' ? AGENT.trust.refusedFavourable : 0;
   if (m && delta) changeTrust(m, delta);
+  if (o.rounds > 0) remember(state, o.clubId, DIRECTORS.memory.refused, `Hai rifiutato l’offerta per ${p.lastName} dopo una trattativa.`);
   return { ok: true, message: delta ? `Offerta rifiutata. ${fullName(p)} non è contento: gli piaceva.` : 'Offerta rifiutata.' };
 }
 
@@ -307,10 +411,30 @@ export function contractEnd(state: Pick<GameState, 'meta'>, years: number): numb
   return state.meta.season + years - (early ? 1 : 0);
 }
 
-/** Commission of the first season of an offer, and the agent's share of the fee. */
-export function offerIncome(state: GameState, o: Pick<ContractOffer, 'playerId' | 'salary' | 'fee'>): { yearly: number; fee: number } {
+/** What an offer brings to the agent: yearly commission, share of the bonus paid on signing, share of the fee, own fee. */
+export function offerIncome(state: GameState, o: Pick<ContractOffer, 'playerId' | 'salary' | 'fee'> & Partial<ContractOffer>): { yearly: number; signing: number; fee: number; agentFee: number } {
   const commission = mandateOf(state, o.playerId)?.commission ?? 0;
-  return { yearly: Math.round(o.salary * commission), fee: commission > 0 ? Math.round(o.fee * AGENT.transferFeeShare) : 0 };
+  const paid = commission > 0;
+  return {
+    yearly: o.kind === 'loan' ? 0 : Math.round(o.salary * commission),
+    signing: Math.round((o.signingBonus ?? 0) * commission),
+    fee: paid ? Math.round(o.fee * AGENT.transferFeeShare) : 0,
+    agentFee: paid ? Math.round(o.agentFee ?? 0) : 0,
+  };
+}
+
+/** Moves the player on loan until the end of the season. */
+function startLoan(state: GameState, p: Player, toTeamId: number): void {
+  const from = p.teamId!;
+  invalidateRoster(state);
+  p.loan = { fromTeamId: from, untilSeason: state.meta.season, ...(p.squad === 'youth' ? { youth: true } : {}) };
+  p.teamId = toTeamId;
+  p.squad = 'senior';
+  p.transferListed = false;
+  p.yellowAccum = 0;
+  dropFromTactics(state, from, p.id);
+  logMove(state, p, { season: state.meta.season, fromTeamId: from, toTeamId, fee: 0, loan: 'start' });
+  state.news.push({ season: state.meta.season, kind: 'transfer', text: `${fullName(p)} va in prestito da ${state.teams[from].name} a ${state.teams[toTeamId].name}`, teamIds: [from, toTeamId], playerIds: [p.id] });
 }
 
 /** The client signs. */
@@ -322,10 +446,21 @@ export function signOffer(state: GameState, offerId: number): Outcome {
   const m = mandateOf(state, o.playerId);
   if (!p || !m) return { ok: false, reason: 'Non è più un tuo assistito.' };
   const team = state.teams[o.clubId];
-  if (clientOpinion(state, p, o).opinion === 'contrario') return { ok: false, reason: `${fullName(p)} non vuole firmare a queste condizioni.` };
+  const { opinion } = clientOpinion(state, p, o);
+  if (opinion === 'contrario') return { ok: false, reason: `${fullName(p)} non vuole firmare a queste condizioni.` };
   const own = o.kind === 'renewal' || o.kind === 'firstPro';
   const seller = p.teamId;
-  if (own) {
+  if (o.kind === 'loan') {
+    if (!isWindowOpen(state)) return { ok: false, reason: 'Il mercato è chiuso.' };
+    if (!canBeLent(state, p)) return { ok: false, reason: 'Il suo club ha cambiato idea: non lo presta più.' };
+    const check = canAfford(state, team.id, 0, p.contract.salary, 0, state.meta.phase === 'offseason' ? 2 : 0);
+    if (!check.ok) {
+      o.status = 'withdrawn';
+      return { ok: false, reason: `${team.name} si tira indietro: ${check.reason.toLowerCase()}` };
+    }
+    startLoan(state, p, team.id);
+    replenishSquad(state, seller);
+  } else if (own) {
     const start = Math.max(p.contract.expiresSeason, state.meta.season - 1);
     p.contract = { salary: o.salary, expiresSeason: o.kind === 'firstPro' ? contractEnd(state, o.years) : start + o.years };
     delete p.firstPro;
@@ -341,28 +476,45 @@ export function signOffer(state: GameState, offerId: number): Outcome {
     p.contract.expiresSeason = contractEnd(state, o.years);
     replenishSquad(state, seller);
   }
+  if (o.kind !== 'loan') {
+    if (o.clause > 0) p.contract.clause = o.clause;
+    else delete p.contract.clause;
+  }
   o.status = 'signed';
   for (const x of a.offers) if (x.playerId === p.id && x.status === 'pending') x.status = 'withdrawn';
   a.searches = a.searches.filter((id) => id !== p.id);
+  a.loanSearches = a.loanSearches.filter((id) => id !== p.id);
   a.signed++;
   m.teamId = p.teamId;
   changeTrust(m, AGENT.trust.signed);
-  // The new contract replaces the previous one: so do its commissions.
-  a.deals = a.deals.filter((d) => d.playerId !== p.id);
+  if (opinion !== 'perplesso') changeMorale(m, PEOPLE.morale.signed);
+  remember(state, team.id, DIRECTORS.memory.signed, `Affare concluso per ${p.lastName}.`);
   const income = offerIncome(state, o);
-  if (income.yearly > 0) {
+  if (o.kind !== 'loan') {
+    // The new contract replaces the previous one: so do its commissions.
+    a.deals = a.deals.filter((d) => d.playerId !== p.id);
+    a.sellOns = a.sellOns.filter((x) => !(x.playerId === p.id && x.clubId === team.id));
+    if (o.sellOn > 0) a.sellOns.push({ playerId: p.id, clubId: team.id, share: o.sellOn });
     // One instalment per season of the contract: the first is paid now.
-    a.deals.push({ id: a.nextId++, playerId: p.id, clubId: team.id, season: state.meta.season, salary: o.salary, commission: m.commission, expiresSeason: p.contract.expiresSeason, paidSeason: p.contract.expiresSeason - o.years + 1 });
-    book(state, 'commission', income.yearly, `Commissione sul contratto di ${fullName(p)} (${team.name})`, p.id);
+    if (income.yearly > 0) a.deals.push({ id: a.nextId++, playerId: p.id, clubId: team.id, season: state.meta.season, salary: o.salary, commission: m.commission, bonus: o.bonus, expiresSeason: p.contract.expiresSeason, paidSeason: p.contract.expiresSeason - o.years + 1 });
+    team.finances.cash -= o.signingBonus;
   }
-  if (income.fee > 0) {
-    // Paid by the buying club on top of the fee.
-    team.finances.cash -= income.fee;
-    book(state, 'transferFee', income.fee, `Quota sul trasferimento di ${fullName(p)} a ${team.name}`, p.id);
+  book(state, 'commission', income.yearly, `Commissione sul contratto di ${fullName(p)} (${team.name})`, p.id);
+  book(state, 'commission', income.signing, `Commissione sul premio alla firma di ${fullName(p)}`, p.id);
+  // Paid by the club on top of everything else.
+  team.finances.cash -= income.fee + income.agentFee;
+  book(state, 'transferFee', income.fee, `Quota sul trasferimento di ${fullName(p)} a ${team.name}`, p.id);
+  book(state, 'agentFee', income.agentFee, `Compenso da ${team.name} per ${fullName(p)}`, p.id);
+  let extra = '';
+  const greedy = o.kind === 'loan' ? 0 : (income.agentFee / o.salary - TALKS.feeSuspicionFrom) * 100;
+  if (greedy > 0 && Rng.fromSeed(`${state.meta.seed}:compenso:${o.id}`).chance(Math.min(0.9, greedy * TALKS.feeSuspicionPerPoint))) {
+    changeTrust(m, TALKS.feeSuspicionTrust);
+    extra = ` Ma ha saputo quanto ti ha pagato il club, e non gli è piaciuto.`;
   }
   const G = AGENT.reputationGain;
-  const factor = Math.max(G.minFactor, Math.min(G.maxFactor, (team.reputation + G.reach - a.reputation) / G.reach));
+  const factor = Math.max(G.minFactor, Math.min(G.maxFactor, (team.reputation + G.reach - a.reputation) / G.reach)) * (o.kind === 'loan' ? G.loanFactor : 1);
   gainReputation(state, (G.base + G.perClubPoint * team.reputation) * factor, teamCountryOf(team));
-  const earned = income.yearly + income.fee;
-  return { ok: true, message: `${fullName(p)} firma con ${team.name} fino a giugno ${p.contract.expiresSeason + 1}.${earned > 0 ? ` Incassi ${euro(earned)}.` : ''}` };
+  const earned = income.yearly + income.signing + income.fee + income.agentFee;
+  const what = o.kind === 'loan' ? `va in prestito a ${team.name}` : `firma con ${team.name} fino a giugno ${p.contract.expiresSeason + 1}`;
+  return { ok: true, message: `${fullName(p)} ${what}.${earned > 0 ? ` Incassi ${euro(earned)}.` : ''}${extra}` };
 }

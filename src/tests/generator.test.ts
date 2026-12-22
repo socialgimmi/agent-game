@@ -101,24 +101,24 @@ describe('generateWorld', () => {
   });
 
   it('keeps every player within valid ranges', () => {
+    // Violations are collected: one `expect` per value would take seconds on 19,000 players.
+    const wrong: string[] = [];
     for (const p of all) {
+      const check = (what: string, ok: boolean) => {
+        if (!ok) wrong.push(`${p.id}: ${what}`);
+      };
       const age = ageOf(p, world.season);
-      expect(age).toBeGreaterThanOrEqual(15);
-      expect(age).toBeLessThanOrEqual(38);
-      for (const k of ATTRIBUTE_KEYS) {
-        expect(Number.isInteger(p.attrs[k])).toBe(true);
-        expect(p.attrs[k]).toBeGreaterThanOrEqual(0);
-        expect(p.attrs[k]).toBeLessThanOrEqual(100);
-      }
-      expect(p.potential).toBeGreaterThanOrEqual(playerOvr(p));
-      expect(p.potential).toBeLessThanOrEqual(95);
-      expect(p.value).toBeGreaterThan(0);
-      expect(p.contract.salary).toBeGreaterThan(0);
-      expect(REGION_BY_ID[p.regionId]).toBeDefined();
-      expect(p.firstName.length).toBeGreaterThan(1);
-      expect(p.lastName.length).toBeGreaterThan(2);
-      if (p.teamId !== null) expect(p.contract.expiresSeason).toBeGreaterThanOrEqual(world.season);
+      check('età', age >= 15 && age <= 38);
+      for (const k of ATTRIBUTE_KEYS) check(k, Number.isInteger(p.attrs[k]) && p.attrs[k] >= 0 && p.attrs[k] <= 100);
+      check('potenziale', p.potential >= playerOvr(p) && p.potential <= 95);
+      check('valore', p.value > 0);
+      check('stipendio', p.contract.salary > 0);
+      check('nazionalità', REGION_BY_ID[p.regionId] !== undefined);
+      check('nome', p.firstName.length > 1 && p.lastName.length > 2);
+      check('scadenza', p.teamId === null || p.contract.expiresSeason >= world.season);
     }
+    expect(all.length).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
   });
 
   it('spreads team strength within each league range, top leagues above lower ones', () => {

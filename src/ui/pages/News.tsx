@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ClipboardList, FileSignature, Info, Sprout, TrendingUp, Trophy, UserMinus } from 'lucide-react';
+import { ArrowLeftRight, ClipboardList, FileSignature, Info, Megaphone, Sprout, TrendingUp, Trophy, UserMinus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { isClient } from '../../engine/agent/agent';
 import type { NewsItem, NewsKind } from '../../engine/types';
@@ -19,6 +19,7 @@ const ICON: Record<NewsKind, ReactNode> = {
   progression: <TrendingUp size={16} />,
   info: <Info size={16} />,
   coach: <ClipboardList size={16} />,
+  rumor: <Megaphone size={16} />,
 };
 
 export function NewsPage() {

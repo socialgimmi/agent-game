@@ -2,25 +2,20 @@ import { FileSignature, Handshake, Search, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { AGENT } from '../../engine/config';
 import { mandateOf } from '../../engine/agent/agent';
-import { askRenewal, renewalObstacle, searchClubs, searchObstacle } from '../../engine/agent/offers';
-import { approachChance, approachObstacle, approachPlayer, dropClient, isMinor, legalTerms, renewMandate, tripCost, type MandateTerms, type Outcome } from '../../engine/agent/recruit';
-import type { GameState, Mandate, Player } from '../../engine/types';
-import { useGame, useGameStore } from '../../store/gameStore';
+import { askRenewal, loanObstacle, renewalObstacle, searchLoan, searchClubs, searchObstacle } from '../../engine/agent/offers';
+import { approachChance, approachObstacle, approachPlayer, dropClient, isMinor, legalTerms, renewMandate, tripCost, type MandateTerms } from '../../engine/agent/recruit';
+import { promiseObstacle } from '../../engine/agent/people';
+import type { Mandate, Player, PromiseKind } from '../../engine/types';
+import { useGame } from '../../store/gameStore';
 import { euro, fullName, percent, seasonLabel } from '../format';
+import { act } from './act';
 import { Card, Modal } from './Page';
+import { PersonalActions, PROMISE_LABEL, PROMISES, PromiseList } from './People';
 
-/** Runs an action of the agent and shows its outcome. */
-export async function act(fn: (g: GameState) => Outcome): Promise<boolean> {
-  const { mutate, notify } = useGameStore.getState();
-  const r = await mutate(fn);
-  notify(r.ok ? r.message : r.reason, r.ok ? 'ok' : 'err');
-  return r.ok;
-}
-
-export function TrustBar({ value }: { value: number }) {
+export function TrustBar({ value, title = 'Fiducia: quando è troppo bassa il giocatore revoca il mandato' }: { value: number; title?: string }) {
   const v = Math.round(value);
   return (
-    <span className="row nowrap" title="Fiducia: quando è troppo bassa il giocatore revoca il mandato">
+    <span className="row nowrap" title={title}>
       <span className="fitness">
         <span style={{ width: `${v}%` }} className={v >= 60 ? 'ok' : v >= 30 ? 'mid' : 'low'} />
       </span>
@@ -80,6 +75,17 @@ function ApproachModal({ player, onClose }: { player: Player; onClose: () => voi
   return (
     <Modal title={`Proponiti a ${fullName(player)}`} onClose={onClose}>
       <TermsForm player={player} terms={draft} onChange={setDraft} />
+      <label className="field" style={{ marginBottom: 12 }}>
+        Cosa gli prometti
+        <select value={draft.promise ?? ''} onChange={(e) => setDraft({ ...draft, promise: (e.target.value || undefined) as PromiseKind | undefined })} data-testid="promise-select">
+          <option value="">Niente</option>
+          {PROMISES.filter((k) => promiseObstacle(game, player, k) === null).map((k) => (
+            <option key={k} value={k}>
+              {PROMISE_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </label>
       <dl className="kv">
         <dt>Probabilità che accetti</dt>
         <dd>
@@ -98,7 +104,7 @@ function ApproachModal({ player, onClose }: { player: Player; onClose: () => voi
           {AGENT.days.approach} giorno e {euro(tripCost(game, player))} di viaggio
         </dd>
       </dl>
-      <p className="muted small">Se rifiuta, dovrai aspettare {AGENT.approach.cooldownWeeks} settimane per riprovare.</p>
+      <p className="muted small">Se rifiuta, dovrai aspettare {AGENT.approach.cooldownWeeks} settimane per riprovare.{draft.promise && ' Le promesse si ricordano: se non le mantieni, perdi la sua fiducia.'}</p>
       {obstacle && <div className="notice warn">{obstacle}</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button onClick={onClose}>Annulla</button>
@@ -157,19 +163,33 @@ export function ClientActions({ player, small }: { player: Player; small?: boole
   const size = small ? 'btn-sm' : '';
   const search = searchObstacle(game, player);
   const renewal = renewalObstacle(game, player);
+  const loan = loanObstacle(game, player);
   const lastSeason = mandate.expiresSeason <= game.meta.season;
   return (
     <>
+      {/* In tables only what can be done now is shown. */}
+      {!(small && search) && (
       <button className={size} disabled={!!search} title={search ?? 'Senti quali club sono interessati (1 giorno)'} onClick={() => void act((g) => searchClubs(g, player.id))} data-testid="search-clubs">
         <Search size={14} /> Cerca club
       </button>
+      )}
+      {!(small && renewal) && (
       <button className={size} disabled={!!renewal} title={renewal ?? 'Chiedi al suo club un nuovo contratto (1 giorno)'} onClick={() => void act((g) => askRenewal(g, player.id))}>
         <FileSignature size={14} /> Chiedi contratto
       </button>
+      )}
       {lastSeason && (
         <button className={`btn-gold ${size}`} onClick={() => setRenewing(true)} title="Il mandato scade a giugno">
           <Handshake size={14} /> Rinnova mandato
         </button>
+      )}
+      {!small && (
+        <>
+          <button disabled={!!loan} title={loan ?? 'Cerca un club dove giochi di più fino a giugno (1 giorno)'} onClick={() => void act((g) => searchLoan(g, player.id))} data-testid="search-loan">
+            Cerca prestito
+          </button>
+          <PersonalActions player={player} mandate={mandate} />
+        </>
       )}
       {!small && (
         <button
@@ -194,6 +214,10 @@ export function MandateCard({ mandate }: { mandate: Mandate }) {
         <dd>
           <TrustBar value={mandate.trust} />
         </dd>
+        <dt>Morale</dt>
+        <dd>
+          <TrustBar value={mandate.morale} title="Morale: dipende da quanto gioca, da quanto guadagna e da come lo segui" />
+        </dd>
         <dt>Scadenza</dt>
         <dd>fine {seasonLabel(mandate.expiresSeason)}</dd>
         <dt>Commissione</dt>
@@ -201,6 +225,12 @@ export function MandateCard({ mandate }: { mandate: Mandate }) {
         <dt>Incassi dal contratto attuale</dt>
         <dd>{deal ? `${euro(deal.salary * deal.commission)} a stagione fino al ${seasonLabel(deal.expiresSeason)}` : 'nessuno: non lo hai trattato tu'}</dd>
       </dl>
+      {mandate.promises.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <div className="tiny muted">Le tue promesse</div>
+          <PromiseList promises={mandate.promises} />
+        </div>
+      )}
     </Card>
   );
 }

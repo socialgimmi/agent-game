@@ -1095,12 +1095,14 @@ export const AGENT = {
     potentialWeight: 0.35,
     potentialMaxAge: 21,
   },
+  /** Loans: how far below the best of his club a player must rank to be let go, or how young; agent's fee as a share of the salary. */
+  loan: { minRank: 12, youngAge: 21, feeShare: 0.03 },
   /** Weeks a client stays put after joining a club. */
   settleWeeks: 40,
   /** Agent's share of a transfer fee, paid by the buying club. */
   transferFeeShare: 0.02,
   /** Reputation gained by signing a contract: scales with the club's reputation, less when the club is beneath the agent. */
-  reputationGain: { base: 0.5, perClubPoint: 0.011, reach: 20, minFactor: 0.1, maxFactor: 1.3, country: 1.5 },
+  reputationGain: { base: 0.5, perClubPoint: 0.011, reach: 20, minFactor: 0.1, maxFactor: 1.3, country: 1.5, loanFactor: 0.4 },
 
   // --- Scouting estimates -----------------------------------------------------
   /** Half-width of the estimated range (current level, potential, single attribute) with scouting 0 and 100. */
@@ -1113,3 +1115,162 @@ export const AGENT = {
 
 /** Saves: seasons of detailed statistics kept for players the user does not follow. */
 export const PRUNING = { statSeasons: 2, moves: 12, snapshots: 12 };
+
+/**
+ * Talks between the agent and a club's sporting director. The club looks at
+ * the yearly cost of the whole package: each round it accepts a little more,
+ * up to a hidden limit.
+ */
+export const TALKS = {
+  /** How much one-off and conditional items weigh on the yearly cost for the club. */
+  bonusWeight: 0.6,
+  sellOnWeight: 0.5,
+  /** A clause as high as `clauseReference` × market value costs `clauseCost` × salary; lower ones more. */
+  clauseCost: 0.06,
+  clauseReference: 2,
+  /** Highest cost factor of a clause, and lowest clause a club discusses (× market value). */
+  clauseMaxFactor: 3,
+  clauseMin: 1,
+  sellOnMax: 0.1,
+  /** Highest one-off payments, as shares of the yearly salary. */
+  signingMax: 1,
+  bonusMax: 0.5,
+  agentFeeMax: 0.25,
+  /** Terms of the first offer, as shares of the salary. */
+  opening: { signing: [0, 0.08] as [number, number], bonus: [0, 0.08] as [number, number], agentFee: 0.02 },
+  /** Part of the distance to its limit that a club accepts at once. */
+  openingTolerance: 0.3,
+  /** A request above limit × this costs two rounds of patience. */
+  outrageous: 1.3,
+  /** Share of what it would accept that a club puts in its counter-offer. */
+  counterShare: 0.8,
+  /** Appearances in the season needed for the bonus. */
+  bonusAppearances: 20,
+  /** Above this share of the salary the player may find out what the agent earns: chance per point above, and trust lost. */
+  feeSuspicionFrom: 0.05,
+  feeSuspicionPerPoint: 0.08,
+  feeSuspicionTrust: -14,
+  bluff: {
+    base: 0.3,
+    perNegotiation: 0.006,
+    perCharisma: 0.003,
+    perRelation: 0.002,
+    /** For each bluff the director has already uncovered. */
+    perCaught: -0.2,
+    min: 0.05,
+    max: 0.9,
+    /** Effect on the club's limit when it works (or when the other clubs are real) and when it does not. */
+    limitUp: 1.06,
+    limitDown: 0.97,
+    toleranceStep: 0.4,
+  },
+  auction: {
+    /** How much a club goes above the best rival. */
+    step: 1.04,
+    /** Chance that a club that cannot keep up leaves. */
+    dropOut: 0.35,
+    /** Weekly chance that rival clubs raise by themselves. */
+    spontaneous: 0.35,
+  },
+};
+
+/** Sporting directors: character and memory. */
+export const DIRECTORS = {
+  /** Concession per round, extra patience, reaction to bluffs, by style. */
+  styles: {
+    cordiale: { weight: 3, concession: 0.55, patience: 1, bluff: 0.05, grudge: 0.7 },
+    duro: { weight: 2, concession: 0.3, patience: 0, bluff: -0.05, grudge: 1.1 },
+    calcolatore: { weight: 3, concession: 0.4, patience: 1, bluff: -0.18, grudge: 1 },
+    impulsivo: { weight: 2, concession: 0.65, patience: -1, bluff: 0.12, grudge: 1.4 },
+  },
+  /** Changes of the relation (negative ones × the director's grudge). */
+  memory: { signed: 6, accepted: 1, refused: -2, excessive: -7, bluffCaught: -15, ultimatum: -3, ultimatumLost: -6, auction: -2, rumour: -12, mediation: -2 },
+  /** Effect of the relation (per point) on the club's limit and on the choice of the clubs that answer. */
+  limitPerPoint: 0.0008,
+  weightPerPoint: 0.008,
+  /** Below this the club does not deal with the agent. */
+  closedBelow: -50,
+  /** Weekly return towards indifference. */
+  weeklyDecay: 0.985,
+  /** Chance that a club changes its director in the summer. */
+  turnover: 0.12,
+  notesKept: 6,
+};
+
+/** Clients as people: character, morale, promises, events. */
+export const PEOPLE = {
+  priorities: { soldi: 3, minutaggio: 3, citta: 2, gloria: 2 },
+  moraleStart: 60,
+  /** Morale per match of his club, by expected place; the last for those who only care about playing. */
+  morale: {
+    started: 1.6,
+    benched: { titolare: -3, rotazione: -1.3, riserva: -0.4 },
+    minutesFactor: 1.6,
+    injured: -0.6,
+    underpaid: -0.5,
+    /** Salary below fair × this is low. */
+    underpaidBelow: 0.75,
+    noClub: -1.5,
+    signed: 12,
+    /** Weekly pull towards `rest`. */
+    drift: 0.03,
+    rest: 58,
+    /** Weekly effect of morale on trust, above and below these levels. */
+    happyFrom: 72,
+    happyTrust: 0.15,
+    unhappyBelow: 30,
+    unhappyTrust: -0.5,
+  },
+  opinion: {
+    /** How much the main priority counts more than usual. */
+    priorityFactor: 1.6,
+    home: 0.08,
+    familyHome: 0.12,
+    perMorale: 0.003,
+    perLoyalty: 0.0012,
+  },
+  promises: {
+    /** Extra chance at the first meeting, and lift for a client. */
+    approachBonus: 0.12,
+    trust: 4,
+    morale: 6,
+    max: 2,
+    /** Weeks to keep each promise (a player without a club: `free`). */
+    weeks: { squadra: 30, minutaggio: 26, categoria: 60, stipendio: 60 },
+    free: 10,
+    startsShare: 0.5,
+    minMatches: 8,
+    raise: 1.2,
+    kept: { trust: 9, morale: 8 },
+    broken: { trust: -24, morale: -14, reputation: -0.4 },
+  },
+  events: {
+    /** Weeks between two events of the same client, and weeks to decide. */
+    cooldownWeeks: 9,
+    decideWeeks: 2,
+    /** Weekly chances once the situation exists. */
+    bench: { matches: 4, chance: 0.35 },
+    injury: { matches: 3, chance: 0.6 },
+    leave: { morale: 32, chance: 0.3 },
+    family: 0.006,
+    personal: 0.004,
+    scandal: 0.004,
+    /** Cost of a specialist and of personal help: fixed part and share of the salary. */
+    specialist: { cost: 250, share: 0.01, recovery: 0.35 },
+    help: { cost: 200, share: 0.005 },
+    /** Nobody answered. */
+    ignored: { trust: -11, morale: -8 },
+  },
+  rumour: {
+    cooldownWeeks: 8,
+    base: 0.55,
+    perNetwork: 0.004,
+    /** Chance that the club discovers who spoke. */
+    traced: 0.35,
+    tracedPerNetwork: -0.003,
+    tracedTrust: -6,
+    extraClubs: 2,
+  },
+  /** Below this trust the agent is warned that the client may leave. */
+  warnTrust: 25,
+};

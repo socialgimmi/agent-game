@@ -11,6 +11,7 @@ import { FormChips, LevelDots } from '../components/Badges';
 import { Crest } from '../components/Crest';
 import { FixtureRow } from '../components/FixtureRow';
 import { Card, Stat, Tabs } from '../components/Page';
+import { DirectorCard } from '../components/People';
 import { RosterTable } from '../components/RosterTable';
 import { money, seasonLabel } from '../format';
 import { competitionName } from '../leagues';
@@ -74,7 +75,7 @@ export function TeamPage({ teamId }: { teamId: number }) {
             { id: 'rosa', label: `Rosa (${squad.length})` },
             { id: 'vivaio', label: `Vivaio (${youthOf(game, team.id).length})` },
             { id: 'partite', label: 'Partite' },
-            { id: 'storia', label: 'Storia e conti' },
+            { id: 'storia', label: 'Dirigenza e storia' },
           ]}
         />
       </div>
@@ -102,6 +103,7 @@ export function TeamPage({ teamId }: { teamId: number }) {
       )}
       {tab === 'storia' && (
         <div className="grid grid-2">
+          <DirectorCard clubId={team.id} />
           <Card title="Conti del club">
             <dl className="kv">
               <dt>Cassa</dt>

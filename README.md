@@ -55,14 +55,26 @@ npm run build    # type-check + build di produzione
    una sola stagione e senza commissioni.
 4. **Trattative**: proponi un assistito ai club (a mercato aperto, o sempre se è senza
    squadra) o chiedi un nuovo contratto al suo club nell'ultima stagione. I club rispondono
-   la settimana dopo. Puoi accettare, rifiutare o chiedere di più: ogni club ha un limite e
-   una pazienza nascosti, e se esageri si ritira. Il giocatore dice che cosa ne pensa e non
-   firma ciò a cui è contrario.
-5. **Guadagni**: la commissione sullo stipendio dei contratti che tratti tu, una rata alla
-   firma e una all'inizio di ogni stagione successiva finché durano contratto e mandato, più
-   il 2% sul prezzo dei trasferimenti. Escono le spese quotidiane e i viaggi.
-6. **Fiducia**: sale con le firme, scende se il giocatore resta senza squadra o rifiuti
-   offerte che gli piacciono. Se crolla, revoca il mandato; serve anche per rinnovarlo.
+   la settimana dopo. Si tratta su tutto il pacchetto: stipendio, durata, premio alla firma,
+   bonus presenze, clausola rescissoria, compenso per te e quota sulla rivendita. Il club
+   guarda il costo totale, ha un limite e una pazienza nascosti e fa controproposte. Puoi
+   dare un ultimatum, citare altre offerte, **bluffare** o aprire un'**asta** tra più club.
+   Il giocatore dice che cosa ne pensa e non firma ciò a cui è contrario. A mercato aperto
+   puoi anche cercare un **prestito** per chi gioca poco.
+   Ogni club ha un **direttore sportivo** con un carattere (cordiale, duro, calcolatore,
+   impulsivo) che ricorda come ti sei comportato: un pessimo rapporto chiude la porta. Ogni
+   estate qualcuno cambia lavoro e si riparte da zero.
+5. **Guadagni**: la commissione su stipendio, premio alla firma e bonus dei contratti che
+   tratti tu (lo stipendio a rate: alla firma e all'inizio di ogni stagione successiva finché
+   durano contratto e mandato), il 2% sul prezzo dei trasferimenti, il compenso pagato dal
+   club e le quote sulla rivendita. Se il compenso è troppo alto, il giocatore può scoprirlo.
+   Escono le spese quotidiane, i viaggi e gli aiuti agli assistiti.
+6. **Persone**: ogni assistito ha un carattere (che cosa conta per lui, ambizione, legame con
+   la squadra, famiglia), un **morale** e una **fiducia** in te. Le **promesse** (squadra,
+   minuti, categoria, stipendio) aiutano subito, ma hanno una scadenza. Panchina, infortuni,
+   voglia di andarsene, famiglia, problemi personali e scandali aspettano una tua decisione.
+   Se la fiducia crolla, revoca il mandato. Puoi far girare **voci** sui giornali, con il
+   rischio che il suo club scopra che vengono da te.
 7. **Reputazione**: cresce con i contratti firmati e porta da esordiente a procuratore
    locale, nazionale, internazionale e super-agente. Ogni livello apre giocatori più forti,
    club più prestigiosi e più assistiti; dal terzo si lavora anche all'estero.
@@ -75,7 +87,7 @@ aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChan
 
 - [x] **Fase 1**: procuratore, serie minori, settimane, primi assistiti, contratti semplici,
       commissioni, conti, salvataggio
-- [ ] **Fase 2**: direttori sportivi con carattere e memoria, trattative su più voci (bonus,
+- [x] **Fase 2**: direttori sportivi con carattere e memoria, trattative su più voci (bonus,
       clausole, rivendita), bluff e concorrenza, prestiti, personalità, famiglia, promesse,
       eventi
 - [ ] **Fase 3**: osservazione di partite e tornei, crescita delle abilità, ufficio e staff,

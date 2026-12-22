@@ -12,6 +12,7 @@ import { POSITION_LABEL, POSITION_NAME, positionFit } from '../../engine/positio
 import { useGame, useGameStore } from '../../store/gameStore';
 import { FitnessBar, LevelCell, Ovr, PosBadge, PotentialCell, StatusBadges } from '../components/Badges';
 import { ApproachButton, ClientActions, MandateCard } from '../components/AgentActions';
+import { EventCard, PersonalityCard } from '../components/People';
 import { LineChart } from '../components/Charts';
 import { Face } from '../components/Face';
 import { Flag } from '../components/Flag';
@@ -117,6 +118,13 @@ export function PlayerPage({ playerId }: { playerId: number }) {
           </span>
         </div>
       )}
+      {game.agent.events
+        .filter((e) => e.playerId === p.id)
+        .map((e) => (
+          <div key={e.id} style={{ marginBottom: 16 }}>
+            <EventCard event={e} />
+          </div>
+        ))}
       {!mine && !p.retired && (
         <p className="muted small">I numeri di chi non è un tuo assistito sono stime: più è alto il tuo scouting, più sono precise.</p>
       )}
@@ -152,6 +160,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             ))}
           </table>
         </Card>
+        <div className="stack">
         <Card title="Contratto e condizione">
           <dl className="kv">
             <dt>Squadra</dt>
@@ -160,6 +169,12 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             <dd>{p.teamId === null ? '–' : `${money(p.contract.salary)} / anno`}</dd>
             <dt>Scadenza</dt>
             <dd>{p.teamId === null ? '–' : seasonLabel(p.contract.expiresSeason)}</dd>
+            {mine && !!p.contract.clause && (
+              <>
+                <dt>Clausola rescissoria</dt>
+                <dd>{money(p.contract.clause)}</dd>
+              </>
+            )}
             <dt>Procuratore</dt>
             <dd>{mine ? 'Tu' : p.agentId === OTHER_AGENT ? 'Un altro procuratore' : 'Nessuno'}</dd>
             <dt>Condizione</dt>
@@ -178,6 +193,8 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             <dd>{p.yellowAccum}</dd>
           </dl>
         </Card>
+        {mandate && <PersonalityCard player={p} />}
+        </div>
         <div className="stack">
           {mandate && <MandateCard mandate={mandate} />}
           {mine && (

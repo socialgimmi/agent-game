@@ -1,4 +1,6 @@
 import { SAVE_VERSION } from './league/game';
+import { freshBond } from './agent/people';
+import { roundMoney } from './ratings';
 import type { GameState } from './types';
 
 export class SaveFormatError extends Error {}
@@ -15,11 +17,24 @@ export function isCompatible(version: number): boolean {
   return version >= FIRST_COMPATIBLE_VERSION && version <= SAVE_VERSION;
 }
 
+/** Version 2: people, sporting directors, richer offers. */
+function toVersion2(g: GameState): void {
+  const a = g.agent;
+  Object.assign(a, { loanSearches: [], buzz: [], events: [], relations: {}, directorChanges: {}, sellOns: [] });
+  for (const m of a.mandates) Object.assign(m, freshBond(g));
+  for (const o of a.offers) {
+    const max = (o as unknown as { maxSalary?: number }).maxSalary ?? o.salary;
+    delete (o as unknown as { maxSalary?: number }).maxSalary;
+    Object.assign(o, { signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee: 0, value: g.players[o.playerId]?.value ?? 0, maxCost: roundMoney(Math.max(o.salary, max)), tolerance: o.salary, log: [] });
+  }
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
     throw new SaveFormatError('È un salvataggio del vecchio gioco da direttore sportivo: non può essere aperto in Calcio Agent. Inizia una nuova carriera.');
   }
+  if (raw.meta.version < 2) toVersion2(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

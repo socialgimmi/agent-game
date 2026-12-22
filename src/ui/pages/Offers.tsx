@@ -1,48 +1,58 @@
 import { useState } from 'react';
-import { AGENT } from '../../engine/config';
-import { clientOpinion, maxContractYears, offerIncome, pendingOffers, refuseOffer, requestTerms, signOffer, type Opinion } from '../../engine/agent/offers';
+import { AGENT, TALKS } from '../../engine/config';
+import { clientOpinion, maxContractYears, offerIncome, pendingOffers, refuseOffer, signOffer, type Opinion } from '../../engine/agent/offers';
+import { auctionObstacle, mentionRivals, minClause, packageCost, pressureObstacle, requestTerms, rivalOffers, startAuction, termsOf, termsProblem } from '../../engine/agent/talks';
 import { absoluteWeek } from '../../engine/agent/time';
-import type { ContractOffer, ContractOfferStatus } from '../../engine/types';
+import type { ContractOffer, ContractOfferStatus, OfferTerms } from '../../engine/types';
 import { useGame, useGameStore } from '../../store/gameStore';
-import { act } from '../components/AgentActions';
+import { act } from '../components/act';
 import { Crest } from '../components/Crest';
 import { PlayerCell, PlayerLink, TeamLink } from '../components/Links';
 import { Card, Modal, PageHead } from '../components/Page';
-import { euro, money } from '../format';
+import { DirectorLine } from '../components/People';
+import { euro, money, percent } from '../format';
 import { LeagueBadge } from '../leagues';
 import { href } from '../router';
 
-const KIND: Record<ContractOffer['kind'], string> = { renewal: 'Rinnovo', firstPro: 'Primo contratto da professionista', transfer: 'Trasferimento', free: 'Ingaggio da svincolato' };
+const KIND: Record<ContractOffer['kind'], string> = { renewal: 'Rinnovo', firstPro: 'Primo contratto da professionista', transfer: 'Trasferimento', free: 'Ingaggio da svincolato', loan: 'Prestito fino a giugno' };
 const STATUS: Record<ContractOfferStatus, string> = { pending: 'In attesa', signed: 'Firmata', refused: 'Rifiutata', withdrawn: 'Ritirata', expired: 'Scaduta' };
 const OPINION_CLASS: Record<Opinion, string> = { entusiasta: 'green', favorevole: 'green', perplesso: 'gold', contrario: 'red' };
 const seasons = (n: number) => `${n} ${n === 1 ? 'stagione' : 'stagioni'}`;
+
+type Field = 'salary' | 'signingBonus' | 'bonus' | 'clause' | 'agentFee';
 
 function RequestModal({ offer, onClose }: { offer: ContractOffer; onClose: () => void }) {
   const game = useGame();
   const { mutate, notify } = useGameStore.getState();
   const p = game.players[offer.playerId];
-  const [salary, setSalary] = useState(String(offer.salary));
-  const [years, setYears] = useState(offer.years);
+  const [draft, setDraft] = useState<OfferTerms>(termsOf(offer));
+  const [ultimatum, setUltimatum] = useState(false);
+  const paid = offerIncome(game, offer).yearly > 0;
+  const problem = termsProblem(game, offer, draft);
+  const now = packageCost(offer, offer);
+  const asked = problem ? now : packageCost(offer, draft);
   const send = async () => {
-    const r = await mutate((g) => requestTerms(g, offer.id, Number(salary), years));
-    if (r.result === 'accepted') notify('Il club accetta la tua richiesta: ora puoi far firmare il giocatore.');
-    else if (r.result === 'raised') notify(r.offer.note ?? 'Il club alza l’offerta.');
-    else notify(r.message, 'err');
+    const r = await mutate((g) => requestTerms(g, offer.id, draft, ultimatum));
+    notify(r.message, r.result === 'accepted' || r.result === 'raised' ? 'ok' : 'err');
     if (r.result !== 'invalid') onClose();
   };
+  const field = (k: Field, label: string, hint: string, testId?: string) => (
+    <label className="field">
+      {label}
+      <input inputMode="numeric" value={draft[k] || ''} placeholder="0" onChange={(e) => setDraft({ ...draft, [k]: Number(e.target.value.replace(/\D/g, '')) })} data-testid={testId} />
+      <span className="tiny muted">{hint}</span>
+    </label>
+  );
   return (
     <Modal title={`Tratta con ${game.teams[offer.clubId].name}`} onClose={onClose}>
       <p className="muted small">
-        Offrono {euro(offer.salary)} l’anno per {seasons(offer.years)}. Ogni richiesta costa {AGENT.days.negotiate} giorno; se esageri, il club può ritirarsi.
+        Il club guarda quanto gli costa tutto il pacchetto: se vuoi di più da una parte, puoi rinunciare a qualcosa dall’altra. Ogni richiesta costa {AGENT.days.negotiate} giorno.
       </p>
       <div className="form-row" style={{ marginBottom: 14 }}>
-        <label className="field">
-          Stipendio annuo (€)
-          <input inputMode="numeric" value={salary} onChange={(e) => setSalary(e.target.value.replace(/\D/g, ''))} data-testid="ask-salary" />
-        </label>
+        {field('salary', 'Stipendio annuo (€)', `offerti ${euro(offer.salary)}`, 'ask-salary')}
         <label className="field">
           Durata
-          <select value={years} onChange={(e) => setYears(Number(e.target.value))}>
+          <select value={draft.years} onChange={(e) => setDraft({ ...draft, years: Number(e.target.value) })}>
             {Array.from({ length: maxContractYears(game, p) }, (_, i) => i + 1).map((y) => (
               <option key={y} value={y}>
                 {seasons(y)}
@@ -50,10 +60,31 @@ function RequestModal({ offer, onClose }: { offer: ContractOffer; onClose: () =>
             ))}
           </select>
         </label>
+        {field('signingBonus', 'Premio alla firma (€)', 'una volta sola, al giocatore')}
+        {field('bonus', 'Bonus presenze (€)', `ogni stagione con almeno ${TALKS.bonusAppearances} presenze`)}
+        {field('clause', 'Clausola rescissoria (€)', `almeno ${euro(minClause(offer))}; vuoto = nessuna`)}
+        {paid && (
+          <>
+            {field('agentFee', 'Compenso per te (€)', `oltre il ${percent(TALKS.feeSuspicionFrom)} dello stipendio il giocatore può accorgersene`)}
+            <label className="field">
+              Tua quota sulla rivendita: {percent(draft.sellOn)}
+              <input type="range" min={0} max={TALKS.sellOnMax * 100} step={0.5} value={draft.sellOn * 100} onChange={(e) => setDraft({ ...draft, sellOn: Number(e.target.value) / 100 })} />
+              <span className="tiny muted">la incassi se il club lo vende</span>
+            </label>
+          </>
+        )}
       </div>
+      <div className="notice" data-testid="package-cost">
+        Costo per il club: {euro(now)} l’anno → {euro(asked)} ({asked >= now ? '+' : ''}
+        {Math.round((asked / now - 1) * 100)}%)
+      </div>
+      <label className="row small" style={{ margin: '10px 0' }}>
+        <input type="checkbox" checked={ultimatum} onChange={(e) => setUltimatum(e.target.checked)} /> Ultima parola: accettano o la trattativa finisce
+      </label>
+      {problem && <div className="notice warn">{problem}</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button onClick={onClose}>Annulla</button>
-        <button className="btn-primary" disabled={!salary || game.agent.time < AGENT.days.negotiate} onClick={() => void send()} data-testid="send-request">
+        <button className="btn-primary" disabled={!!problem || game.agent.time < AGENT.days.negotiate} onClick={() => void send()} data-testid="send-request">
           Fai la richiesta
         </button>
       </div>
@@ -69,6 +100,15 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
   const { opinion, reasons } = clientOpinion(game, p, offer);
   const income = offerIncome(game, offer);
   const left = offer.expiresWeek - absoluteWeek(game);
+  const loan = offer.kind === 'loan';
+  const pressure = pressureObstacle(game, offer);
+  const real = rivalOffers(game, offer).length > 0;
+  const parts = [
+    income.yearly > 0 && `${euro(income.yearly)} a stagione`,
+    income.signing > 0 && `${euro(income.signing)} sul premio`,
+    income.fee > 0 && `${euro(income.fee)} sul trasferimento`,
+    income.agentFee > 0 && `${euro(income.agentFee)} dal club`,
+  ].filter(Boolean);
   return (
     <Card>
       <div className="stack" style={{ gap: 12 }} data-testid="offer">
@@ -86,13 +126,38 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
           <span className="spacer" />
           <PlayerCell game={game} player={p} sub={<span>{p.teamId === null ? 'Senza squadra' : `ora ${money(p.contract.salary)} l’anno`}</span>} />
         </div>
+        <DirectorLine clubId={team.id} />
         <dl className="kv">
           <dt>Stipendio</dt>
           <dd>
             <b>{euro(offer.salary)}</b> l’anno
           </dd>
           <dt>Durata</dt>
-          <dd>{seasons(offer.years)}</dd>
+          <dd>{loan ? 'fino a giugno, il contratto non cambia' : seasons(offer.years)}</dd>
+          {offer.signingBonus > 0 && (
+            <>
+              <dt>Premio alla firma</dt>
+              <dd>{euro(offer.signingBonus)}</dd>
+            </>
+          )}
+          {offer.bonus > 0 && (
+            <>
+              <dt>Bonus presenze</dt>
+              <dd>{euro(offer.bonus)} l’anno</dd>
+            </>
+          )}
+          {offer.clause > 0 && (
+            <>
+              <dt>Clausola rescissoria</dt>
+              <dd>{euro(offer.clause)}</dd>
+            </>
+          )}
+          {offer.sellOn > 0 && (
+            <>
+              <dt>Tua quota sulla rivendita</dt>
+              <dd>{percent(offer.sellOn)}</dd>
+            </>
+          )}
           <dt>Ruolo in squadra</dt>
           <dd>{offer.squadRole}</dd>
           {offer.kind === 'transfer' && (
@@ -103,28 +168,42 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
           )}
           <dt>Per te</dt>
           <dd>
-            {income.yearly > 0 ? (
-              <>
-                {euro(income.yearly)} a stagione
-                {income.fee > 0 && ` + ${euro(income.fee)} sul trasferimento`}
-              </>
-            ) : (
-              'nessuna commissione (minorenne)'
-            )}
+            {parts.length > 0 ? parts.join(' + ') : loan ? 'niente' : 'nessuna commissione (minorenne)'}
           </dd>
         </dl>
         <div className="row small" style={{ flexWrap: 'wrap' }}>
           <span className={`chip ${OPINION_CLASS[opinion]}`}>{p.lastName} è {opinion}</span>
           {reasons.length > 0 && <span className="muted">{reasons.join(', ')}</span>}
         </div>
-        {offer.note && <div className="notice" style={{ margin: 0 }}>{offer.note}</div>}
+        {offer.log.length > 0 && (
+          <div className="notice stack" style={{ margin: 0, gap: 4, alignItems: 'stretch' }} data-testid="talk-log">
+            {offer.log.slice(-4).map((l, i) => (
+              <span key={i} className="small">
+                <b>{l.who === 'club' ? team.name : 'Tu'}:</b> {l.text}
+              </span>
+            ))}
+          </div>
+        )}
+        {!loan && offer.patience <= 0 && <span className="chip red" style={{ alignSelf: 'flex-start' }}>Ultima proposta: un’altra richiesta troppo alta e il club si ritira</span>}
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="btn-primary" disabled={opinion === 'contrario'} title={opinion === 'contrario' ? 'Il giocatore non vuole firmare a queste condizioni' : ''} onClick={() => void act((g) => signOffer(g, offer.id))} data-testid="sign">
             Accetta e firma
           </button>
-          <button disabled={game.agent.time < AGENT.days.negotiate} title={game.agent.time < AGENT.days.negotiate ? 'Non hai più tempo questa settimana' : ''} onClick={() => setAsking(true)} data-testid="ask-more">
-            Chiedi di più
-          </button>
+          {!loan && (
+            <>
+              <button disabled={game.agent.time < AGENT.days.negotiate} title={game.agent.time < AGENT.days.negotiate ? 'Non hai più tempo questa settimana' : ''} onClick={() => setAsking(true)} data-testid="ask-more">
+                Tratta
+              </button>
+              <button
+                disabled={!!pressure}
+                title={pressure ?? (real ? 'Hai davvero altre offerte: il club alzerà la sua' : 'Non è vero: se il direttore sportivo lo scopre, se ne ricorderà')}
+                onClick={() => void act((g) => mentionRivals(g, offer.id))}
+                data-testid="pressure"
+              >
+                {real ? 'Cita le altre offerte' : 'Bluffa su altri club'}
+              </button>
+            </>
+          )}
           <button onClick={() => void act((g) => refuseOffer(g, offer.id))}>Rifiuta</button>
           <span className="spacer" />
           <span className="muted small">{left <= 1 ? 'Ultima settimana per rispondere' : `Ancora ${left} settimane`}</span>
@@ -138,10 +217,25 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
 export function OffersPage() {
   const game = useGame();
   const open = pendingOffers(game);
+  const contested = [...new Set(open.map((o) => o.playerId))].filter((id) => open.filter((o) => o.playerId === id && o.kind !== 'loan').length > 1);
   const closed = game.agent.offers.filter((o) => o.status !== 'pending' && game.players[o.playerId]).slice(-30).reverse();
   return (
     <>
       <PageHead eyebrow="Agenzia" title="Trattative" />
+      {contested.map((id) => {
+        const obstacle = auctionObstacle(game, id);
+        return (
+          <div key={id} className="notice" style={{ marginBottom: 12 }}>
+            <span>
+              Più club vogliono <PlayerLink player={game.players[id]} />: puoi metterli uno contro l’altro, ma qualcuno può ritirarsi.
+            </span>
+            <span className="spacer" />
+            <button disabled={!!obstacle} title={obstacle ?? 'Costa 1 giorno'} onClick={() => void act((g) => startAuction(g, id))} data-testid="auction">
+              Apri un’asta
+            </button>
+          </div>
+        );
+      })}
       {open.length === 0 ? (
         <div className="card empty">
           Nessuna offerta sul tavolo. Dalla pagina <a href={href('/assistiti')}>I miei assistiti</a> puoi proporre un giocatore ai club o chiedere un nuovo contratto alla sua squadra.

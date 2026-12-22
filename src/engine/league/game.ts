@@ -13,7 +13,7 @@ import type { GameState, Player, Team } from '../types';
 import { teamPlayers } from './roster';
 import { buildFixtures, roundRobin } from './schedule';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface NewGameOptions {
   /** Only these leagues (default: all). Used by tests and quick games. */

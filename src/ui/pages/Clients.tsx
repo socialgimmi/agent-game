@@ -37,7 +37,7 @@ export function ClientsPage() {
             testId="clients"
             defaultSort={{ key: 'ovr', desc: true }}
             columns={[
-              { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} sub={<span>{ageOf(p, season)} anni</span>} /> },
+              { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} sub={<span className="row" style={{ gap: 6 }}>{ageOf(p, season)} anni <StatusBadges p={p} season={season} /></span>} /> },
               { key: 'role', label: 'Ruolo', render: (p) => <PosBadge pos={p.position} /> },
               { key: 'ovr', label: 'Livello', numeric: true, sort: (p) => levelOf(game, p), render: (p) => <LevelCell game={game} p={p} /> },
               { key: 'pot', label: 'Potenziale', render: (p) => <PotentialCell game={game} p={p} /> },
@@ -81,15 +81,24 @@ export function ClientsPage() {
                   </span>
                 ),
               },
-              { key: 'trust', label: 'Fiducia', sort: (p) => mandate(p).trust, render: (p) => <TrustBar value={mandate(p).trust} /> },
-              { key: 'st', label: '', render: (p) => <span className="row"><StatusBadges p={p} season={season} /></span> },
-              { key: 'act', label: '', render: (p) => <span className="row nowrap"><ClientActions player={p} small /></span> },
+              {
+                key: 'trust',
+                label: 'Fiducia e morale',
+                sort: (p) => mandate(p).trust,
+                render: (p) => (
+                  <span className="small">
+                    <TrustBar value={mandate(p).trust} />
+                    <TrustBar value={mandate(p).morale} title="Morale: dipende da quanto gioca, da quanto guadagna e da come lo segui" />
+                  </span>
+                ),
+              },
+              { key: 'act', label: '', render: (p) => <span className="stack" style={{ gap: 4 }}><ClientActions player={p} small /></span> },
             ]}
           />
         </div>
       )}
       <p className="muted small" style={{ marginTop: 12 }}>
-        Incassi la commissione solo sui contratti che tratti tu: una rata alla firma e una all’inizio di ogni stagione successiva, finché durano contratto e mandato.
+        Dal nome apri la scheda, con tutte le azioni: prestito, promesse, voci sui giornali. Incassi la commissione solo sui contratti che tratti tu: una rata alla firma e una all’inizio di ogni stagione successiva, finché durano contratto e mandato.
       </p>
     </>
   );

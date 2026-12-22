@@ -7,6 +7,7 @@ import { windowStatus } from '../../engine/market/window';
 import { useGame } from '../../store/gameStore';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { LevelCell } from '../components/Badges';
+import { EventCard } from '../components/People';
 import { FixtureRow } from '../components/FixtureRow';
 import { PlayerCell } from '../components/Links';
 import { Card, Stat } from '../components/Page';
@@ -66,6 +67,14 @@ export function Dashboard() {
           <span>
             Per iniziare: in <a href={href('/talenti')}>Cerca talenti</a> proponiti a un giocatore <b>senza squadra</b> o <b>in scadenza</b>. Quando firma il mandato, usa <b>Cerca club</b> o <b>Chiedi contratto</b> e avanza di una settimana: guadagni una commissione su ogni contratto che tratti tu.
           </span>
+        </div>
+      )}
+
+      {a.events.length > 0 && (
+        <div className="grid grid-2" style={{ marginBottom: 16 }}>
+          {a.events.map((e) => (
+            <EventCard key={e.id} event={e} />
+          ))}
         </div>
       )}
 

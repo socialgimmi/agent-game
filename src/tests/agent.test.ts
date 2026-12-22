@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AGENT } from '../engine/config';
 import { agentLevel, book, clientCapacity, clientsOf, createAgent, DEFAULT_AGENT, gainReputation, mandateOf, seasonAccounts, startingProfile } from '../engine/agent/agent';
 import { estimateAttribute, estimatePlayer } from '../engine/agent/estimate';
-import { clientOpinion, contractEnd, interestedClubs, makeOffer, offerIncome, refuseOffer, renewalObstacle, requestTerms, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
+import { clientOpinion, contractEnd, interestedClubs, makeOffer, offerIncome, refuseOffer, renewalObstacle, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
+import { packageCost, requestTerms, termsOf } from '../engine/agent/talks';
 import { approachChance, approachObstacle, approachPlayer, assignOtherAgents, dropClient, isMinor, legalTerms, renewMandate, tripCost } from '../engine/agent/recruit';
 import { agentNewSeason, agentWeek } from '../engine/agent/week';
 import { squadOf, youthOf } from '../engine/league/game';
@@ -212,9 +213,10 @@ describe('contract offers', () => {
   it('accepts requests within the club limit', () => {
     const g = minorWorld('richiesta-ok');
     const { offer } = freeClientWithOffer(g);
-    const limit = offer.maxSalary;
-    expect(requestTerms(g, offer.id, limit, 1)).toMatchObject({ result: 'accepted' });
-    expect(offer.salary).toBe(limit);
+    offer.tolerance = offer.maxCost = offer.salary * 2;
+    const asked = Math.round(offer.salary * 1.4);
+    expect(requestTerms(g, offer.id, { ...termsOf(offer), salary: asked, years: 1 })).toMatchObject({ result: 'accepted' });
+    expect(offer.salary).toBe(asked);
     expect(offer.years).toBe(1);
   });
 
@@ -222,14 +224,15 @@ describe('contract offers', () => {
     const g = minorWorld('richiesta-alta');
     const { offer } = freeClientWithOffer(g);
     offer.patience = 2;
-    let last = offer.salary;
+    const greedy = () => ({ ...termsOf(offer), salary: offer.maxCost * 1.2, years: 1 });
+    let last = packageCost(offer, offer);
     for (let i = 0; i < 2; i++) {
-      expect(requestTerms(g, offer.id, offer.maxSalary * 3, 1).result).toBe('raised');
-      expect(offer.salary).toBeGreaterThanOrEqual(last);
-      expect(offer.salary).toBeLessThanOrEqual(offer.maxSalary);
-      last = offer.salary;
+      expect(requestTerms(g, offer.id, greedy()).result).toBe('raised');
+      expect(packageCost(offer, offer)).toBeGreaterThanOrEqual(last);
+      expect(packageCost(offer, offer)).toBeLessThanOrEqual(offer.maxCost + 1);
+      last = packageCost(offer, offer);
     }
-    expect(requestTerms(g, offer.id, offer.maxSalary * 3, 1).result).toBe('withdrawn');
+    expect(requestTerms(g, offer.id, greedy()).result).toBe('withdrawn');
     expect(signOffer(g, offer.id).ok).toBe(false);
   });
 
@@ -237,12 +240,13 @@ describe('contract offers', () => {
     const g = minorWorld('richiesta-invalida');
     const { offer } = freeClientWithOffer(g);
     const time = g.agent.time;
-    expect(requestTerms(g, offer.id, offer.salary - 100, 1).result).toBe('invalid');
-    expect(requestTerms(g, offer.id, NaN, 1).result).toBe('invalid');
-    expect(requestTerms(g, offer.id, offer.salary, 40).result).toBe('invalid');
+    const t = termsOf(offer);
+    for (const bad of [{ salary: 0 }, { salary: NaN }, { years: 40 }, { signingBonus: -1 }, { signingBonus: t.salary * 5 }, { bonus: t.salary }, { agentFee: t.salary }, { sellOn: 0.5 }, { clause: 1 }]) {
+      expect(requestTerms(g, offer.id, { ...t, ...bad }).result, JSON.stringify(bad)).toBe('invalid');
+    }
     expect(g.agent.time).toBe(time);
     g.agent.time = 0;
-    expect(requestTerms(g, offer.id, offer.salary, 1).result).toBe('invalid');
+    expect(requestTerms(g, offer.id, t).result).toBe('invalid');
   });
 
   it('signs: contract, commission, reputation and trust', () => {
@@ -253,7 +257,9 @@ describe('contract offers', () => {
     expect(signOffer(g, offer.id).ok).toBe(true);
     expect(p.teamId).toBe(offer.clubId);
     expect(p.contract).toEqual({ salary: offer.salary, expiresSeason: contractEnd(g, offer.years) });
-    expect(g.agent.cash).toBe(cash + Math.round(offer.salary * AGENT.commissionDefault));
+    const income = offerIncome(g, offer);
+    expect(income.yearly).toBe(Math.round(offer.salary * AGENT.commissionDefault));
+    expect(g.agent.cash).toBe(cash + income.yearly + income.signing + income.agentFee);
     expect(g.agent.reputation).toBeGreaterThan(reputation);
     expect(mandateOf(g, p.id)!.trust).toBeGreaterThan(trust);
     // Not twice, and he stays put for a while.
@@ -265,7 +271,7 @@ describe('contract offers', () => {
     const g = minorWorld('minorenne-commissione');
     const { p, offer } = freeClientWithOffer(g);
     mandateOf(g, p.id)!.commission = 0;
-    expect(offerIncome(g, offer)).toEqual({ yearly: 0, fee: 0 });
+    expect(offerIncome(g, offer)).toEqual({ yearly: 0, signing: 0, fee: 0, agentFee: 0 });
     mandateOf(g, p.id)!.commission = 0.05;
     expect(offerIncome(g, { ...offer, fee: 100_000 }).fee).toBe(100_000 * AGENT.transferFeeShare);
   });
@@ -279,7 +285,7 @@ describe('contract offers', () => {
     buyer.finances.cash = 1e8;
     buyer.finances.wageBudget = 1e9;
     const offer = makeOffer(g, p, buyer.id, 'transfer', 40_000, Rng.fromSeed('t'))!;
-    offer.salary = offer.maxSalary * 2;
+    offer.salary *= 4;
     const sellerCash = g.teams[seller].finances.cash;
     const phase = g.meta.phase;
     g.meta.phase = 'seasonOver';
@@ -288,7 +294,7 @@ describe('contract offers', () => {
     expect(signOffer(g, offer.id).ok).toBe(true);
     expect(p.teamId).toBe(buyer.id);
     expect(g.teams[seller].finances.cash).toBe(sellerCash + 40_000);
-    expect(buyer.finances.cash).toBe(1e8 - 40_000 - 40_000 * AGENT.transferFeeShare);
+    expect(buyer.finances.cash).toBe(1e8 - 40_000 - 40_000 * AGENT.transferFeeShare - offer.signingBonus - offer.agentFee);
   });
 
   it('talks about renewal only in the last season', () => {
@@ -300,7 +306,7 @@ describe('contract offers', () => {
     p.contract.expiresSeason = g.meta.season;
     expect(renewalObstacle(g, p)).toBeNull();
     const offer = makeOffer(g, p, p.teamId!, 'renewal', 0, Rng.fromSeed('r'))!;
-    offer.salary = offer.maxSalary * 2;
+    offer.salary *= 4;
     expect(signOffer(g, offer.id).ok).toBe(true);
     expect(p.contract.expiresSeason).toBe(g.meta.season + offer.years);
   });
@@ -312,7 +318,7 @@ describe('contract offers', () => {
     const poor = clientOpinion(g, p, { ...offer, salary: offer.salary * 0.4, squadRole: 'riserva' }).opinion;
     const rich = clientOpinion(g, p, { ...offer, salary: offer.salary * 2, squadRole: 'titolare' }).opinion;
     expect(rank.indexOf(rich)).toBeGreaterThan(rank.indexOf(poor));
-    offer.salary *= 2;
+    offer.salary *= 4;
     const trust = mandateOf(g, p.id)!.trust;
     refuseOffer(g, offer.id);
     expect(mandateOf(g, p.id)!.trust).toBe(trust + AGENT.trust.refusedEnthusiast);
@@ -335,6 +341,7 @@ describe('economy of the agency', () => {
     const g = minorWorld('rate');
     const { p, offer } = freeClientWithOffer(g);
     offer.years = 3;
+    offer.signingBonus = 0;
     const m = mandateOf(g, p.id)!;
     m.expiresSeason = g.meta.season + 1;
     signOffer(g, offer.id);
