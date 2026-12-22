@@ -12,18 +12,18 @@ import {
   styleFit,
   teamCoach,
 } from '../engine/coach/coach';
-import { coachTerms, hireCoach, renewCoach, sackCoach } from '../engine/coach/market';
+import { replaceCoach } from '../engine/coach/market';
 import { cupFixtures, cupRounds, cupTieState } from '../engine/cup/cup';
 import { qualifyEurope } from '../engine/europe/europe';
-import { createGame, SAVE_VERSION, squadOf } from '../engine/league/game';
+import { squadOf } from '../engine/league/game';
 import { playToEnd } from '../engine/league/round';
-import { migrate } from '../engine/save';
 import { finishSeason, startSeason } from '../engine/season/offseason';
-import { checkCelebrations } from '../engine/season/review';
 import type { GameState } from '../engine/types';
+import { Rng } from '../engine/rng';
+import { testGame } from './helpers';
 
-const italy = (seed: string) => createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1', 'it2', 'it3'] });
-const serieA = (seed: string) => createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1'] });
+const italy = (seed: string) => testGame(seed, ['it1', 'it2', 'it3']);
+const serieA = (seed: string) => testGame(seed, ['it1']);
 
 describe('coaches', () => {
   it('gives every club a coach and keeps a market of free coaches', () => {
@@ -94,77 +94,15 @@ describe('coaches', () => {
     expect(off.attack).toBeGreaterThan(off.defense);
   });
 
-  it('hires a free coach, paying off the current one', () => {
-    const g = serieA('ingaggio');
-    const old = teamCoach(g, 0)!;
-    const free = freeCoaches(g).filter((c) => coachTerms(g, c.id, 0).willing).sort((a, b) => coachOvr(b) - coachOvr(a))[0];
-    const terms = coachTerms(g, free.id, 0);
-    const cash = g.teams[0].finances.cash;
-    hireCoach(g, free.id, 0, 2);
-    expect(teamCoach(g, 0)!.id).toBe(free.id);
-    expect(free.contract.salary).toBe(terms.salary);
-    expect(free.contract.expiresSeason).toBe(g.meta.season + 2);
-    expect(old.teamId).toBeNull();
-    expect(g.teams[0].finances.cash).toBeCloseTo(cash - terms.severance, 0);
-    expect(g.teams[0].finances.ledger.staff ?? 0).toBeCloseTo(terms.severance, 0);
-    expect(g.news.some((n) => n.kind === 'coach')).toBe(true);
-  });
-
-  it('pays a compensation to take a coach under contract, only from a smaller club', () => {
-    const g = italy('indennizzo');
-    const big = g.teams.filter((t) => t.leagueId === 'it1').sort((a, b) => b.reputation - a.reputation)[0];
-    const small = g.teams.filter((t) => t.leagueId === 'it3').sort((a, b) => a.reputation - b.reputation)[0];
-    g.meta.userTeamId = small.id;
-    const bigCoach = teamCoach(g, big.id)!;
-    expect(coachTerms(g, bigCoach.id, small.id).willing).toBe(false);
-    // The other way round: the big club takes the small club's coach.
-    g.meta.userTeamId = big.id;
-    const smallCoach = teamCoach(g, small.id)!;
-    smallCoach.reputation = Math.min(smallCoach.reputation, big.reputation - 10);
-    g.meta.phase = 'offseason';
-    const terms = coachTerms(g, smallCoach.id, big.id);
-    expect(terms.willing).toBe(true);
-    expect(terms.compensation).toBeGreaterThan(0);
-    const smallCash = small.finances.cash;
-    hireCoach(g, smallCoach.id, big.id, 3);
-    expect(teamCoach(g, big.id)!.id).toBe(smallCoach.id);
-    expect(small.finances.cash).toBeCloseTo(smallCash + terms.compensation, 0);
-    // The small club appointed someone else at once.
-    const replacement = teamCoach(g, small.id)!;
-    expect(replacement).toBeTruthy();
-    expect(replacement.id).not.toBe(smallCoach.id);
-  });
-
-  it('sacks the coach (caretaker on the bench) and renews contracts', () => {
+  it('fills an empty bench with a coach the club can get, or a caretaker', () => {
     const g = serieA('esonero');
     const old = teamCoach(g, 0)!;
-    const interim = sackCoach(g, 0);
-    expect(interim.interim).toBe(true);
-    expect(teamCoach(g, 0)!.id).toBe(interim.id);
-    expect(old.teamId).toBeNull();
-    expect(old.career.at(-1)!.left).toBe('esonerato');
-    expect(() => sackCoach(g, 0)).toThrow();
-    // Confirming the caretaker makes him a proper coach.
-    renewCoach(g, 0, 2);
-    expect(teamCoach(g, 0)!.interim).toBeUndefined();
-    expect(teamCoach(g, 0)!.contract.expiresSeason).toBe(g.meta.season + 2);
-  });
-
-  it('migrates old saves: coaches for every club', () => {
-    const g = serieA('migrazione') as Partial<GameState> & GameState;
-    const raw = structuredClone(g) as unknown as Record<string, unknown>;
-    delete raw.coaches;
-    delete raw.nextCoachId;
-    delete raw.cups;
-    delete raw.reviews;
-    delete raw.celebrations;
-    for (const t of (raw as unknown as GameState).teams) delete t.coachId;
-    (raw as unknown as GameState).meta.version = 7;
-    const m = migrate(raw as unknown as GameState);
-    expect(m.meta.version).toBe(SAVE_VERSION);
-    for (const t of m.teams) expect(teamCoach(m, t.id)).toBeTruthy();
-    expect(m.cups).toEqual([]);
-    expect(m.reviews).toEqual([]);
+    old.teamId = null;
+    g.teams[0].coachId = null;
+    const fresh = replaceCoach(g, 0, Rng.fromSeed('nuovo'));
+    expect(teamCoach(g, 0)!.id).toBe(fresh.id);
+    expect(fresh.teamId).toBe(0);
+    expect(fresh.contract.expiresSeason).toBeGreaterThanOrEqual(g.meta.season);
   });
 });
 
@@ -228,8 +166,7 @@ describe('national cups and season review', () => {
     const review = g2.reviews.at(-1)!;
     expect(review.leagues).toHaveLength(5);
     expect(review.cups[0].winnerId).toBe(cup.winnerId);
-    expect(review.user.size).toBe(20);
-    expect(review.user.position).toBeGreaterThan(0);
+    expect(review.agent.clients).toBe(0);
     // Winner in the Europa competition unless already in the top one (full world needed for Europe: check the rule directly).
     const lists = qualifyEurope(g2, g2.meta.season);
     if (lists.size > 0 && g2.teams[cup.winnerId].leagueId === 'it1') {
@@ -240,20 +177,4 @@ describe('national cups and season review', () => {
     for (const t of g2.teams) expect(teamCoach(g2, t.id)).toBeTruthy();
   });
 
-  it('celebrates a league title as soon as it is mathematically won', () => {
-    const s = serieA('festa');
-    const league = s.fixtures.filter((f) => f.competitionId === 'it1');
-    const lastDay = Math.max(...league.map((f) => f.day));
-    for (const f of league) {
-      if (f.day >= lastDay) continue;
-      const user = f.homeId === 0 ? 'home' : f.awayId === 0 ? 'away' : null;
-      f.result = user === 'home' ? { homeGoals: 3, awayGoals: 0 } : user === 'away' ? { homeGoals: 0, awayGoals: 3 } : { homeGoals: 0, awayGoals: 0 };
-    }
-    checkCelebrations(s, [league.find((f) => f.homeId === 0)!]);
-    expect(s.celebrations).toHaveLength(1);
-    expect(s.celebrations[0].kind).toBe('league');
-    // Only once.
-    checkCelebrations(s, [league.find((f) => f.homeId === 0)!]);
-    expect(s.celebrations).toHaveLength(1);
-  });
 });

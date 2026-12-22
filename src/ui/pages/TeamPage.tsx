@@ -5,12 +5,9 @@ import { STYLE_LABEL, teamCoach } from '../../engine/coach/coach';
 import { squadOf, youthOf } from '../../engine/league/game';
 import { seasonFixtures } from '../../engine/league/round';
 import { computeStandings } from '../../engine/league/standings';
-import { windowStatus } from '../../engine/market/window';
 import { playerOvr } from '../../engine/ratings';
-import type { Player } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { FormChips, LevelDots } from '../components/Badges';
-import { BidModal } from '../components/BidModal';
 import { Crest } from '../components/Crest';
 import { FixtureRow } from '../components/FixtureRow';
 import { Card, Stat, Tabs } from '../components/Page';
@@ -24,10 +21,8 @@ type Tab = 'rosa' | 'vivaio' | 'partite' | 'storia';
 export function TeamPage({ teamId }: { teamId: number }) {
   const game = useGame();
   const [tab, setTab] = useState<Tab>('rosa');
-  const [bidFor, setBidFor] = useState<Player | null>(null);
   const team = game.teams.find((t) => t.id === teamId);
   if (!team) return <p>Squadra non trovata.</p>;
-  const isUser = team.id === game.meta.userTeamId;
   const coach = teamCoach(game, team.id);
   const comp = teamCompetition(team);
   const table = computeStandings(game.teams, game.fixtures, comp, game.meta.season);
@@ -38,7 +33,6 @@ export function TeamPage({ teamId }: { teamId: number }) {
   const titles = game.history.filter((h) => h.awards.championId === team.id).length;
   const best = [...squad].sort((a, b) => playerOvr(b) - playerOvr(a)).slice(0, 11);
   const avg = best.length ? Math.round(best.reduce((s, p) => s + playerOvr(p), 0) / best.length) : 0;
-  const window = windowStatus(game);
   const history = game.history
     .map((h) => ({ season: h.season, comp: h.competitionId, pos: h.table.findIndex((r) => r.teamId === team.id) + 1, row: h.table.find((r) => r.teamId === team.id), up: h.promoted.includes(team.id), down: h.relegated.includes(team.id) }))
     .filter((h) => h.row)
@@ -50,7 +44,7 @@ export function TeamPage({ teamId }: { teamId: number }) {
         <Crest team={team} size={96} stars={titles} />
         <div>
           <div className="tiny" style={{ letterSpacing: '0.12em', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>
-            {team.city} · {competitionName(comp)} {isUser ? '· La tua squadra' : ''}
+            {team.city} · {competitionName(comp)}
           </div>
           <h1>{team.name}</h1>
           <div className="hero-sub">
@@ -84,21 +78,7 @@ export function TeamPage({ teamId }: { teamId: number }) {
           ]}
         />
       </div>
-      {tab === 'rosa' && (
-        <RosterTable
-          game={game}
-          players={squad}
-          actions={
-            isUser
-              ? undefined
-              : (p) => (
-                  <button className="btn-sm btn-primary" disabled={!window.open || !!p.loan} onClick={() => setBidFor(p)}>
-                    Offerta
-                  </button>
-                )
-          }
-        />
-      )}
+      {tab === 'rosa' && <RosterTable game={game} players={squad} />}
       {tab === 'vivaio' && (
         <>
           <p className="row muted small">
@@ -172,7 +152,6 @@ export function TeamPage({ teamId }: { teamId: number }) {
           </Card>
         </div>
       )}
-      {bidFor && <BidModal player={bidFor} onClose={() => setBidFor(null)} />}
     </>
   );
 }

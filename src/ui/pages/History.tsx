@@ -7,16 +7,12 @@ import { Card, PageHead } from '../components/Page';
 import { StandingsTable } from '../components/StandingsTable';
 import { seasonLabel } from '../format';
 import { Bracket } from '../components/Bracket';
-import { LeaguePicker, userCompetitionId } from '../leagues';
+import { LeaguePicker, homeCompetitionId } from '../leagues';
 
 export function HistoryPage() {
   const game = useGame();
   const [open, setOpen] = useState<number | null>(null);
-  const [comp, setComp] = useState(() => {
-    // The competition the user played in most recently (it changes after a promotion).
-    const last = [...game.history].reverse().find((h) => h.table.some((r) => r.teamId === game.meta.userTeamId));
-    return last?.competitionId ?? userCompetitionId(game);
-  });
+  const [comp, setComp] = useState(() => homeCompetitionId(game));
   const history = game.history.filter((h) => h.competitionId === comp);
   const seasons = [...history].reverse();
   const selected = history.find((h) => h.season === open);
@@ -26,7 +22,7 @@ export function HistoryPage() {
 
   return (
     <>
-      <PageHead eyebrow="Club" title="Albo d'oro">
+      <PageHead eyebrow="Mondo" title="Albo d'oro">
         <LeaguePicker
           game={game}
           value={comp}
@@ -68,13 +64,11 @@ export function HistoryPage() {
                     <th>Capocannoniere</th>
                     <th>Miglior giocatore</th>
                     <th>Promosse / retrocesse</th>
-                    <th className="num">La tua squadra</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {seasons.map((h) => {
-                    const pos = h.table.findIndex((r) => r.teamId === h.userTeamId);
                     const ts = h.awards.topScorer;
                     const bp = h.awards.bestPlayer;
                     return (
@@ -92,7 +86,6 @@ export function HistoryPage() {
                           {h.relegated.length > 0 && <div className="t-bad">▼ {h.relegated.map((id) => game.teams[id]?.abbrev).join(', ')}</div>}
                           {!h.promoted.length && !h.relegated.length && <span className="muted">–</span>}
                         </td>
-                        <td className="num">{pos >= 0 ? `${pos + 1}° · ${h.table[pos].points} pt` : '–'}</td>
                         <td className="actions">
                           <button className="btn-sm" onClick={() => setOpen(open === h.season ? null : h.season)}>
                             {open === h.season ? 'Chiudi' : 'Classifica'}

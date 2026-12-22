@@ -1,17 +1,13 @@
-import { Trophy } from 'lucide-react';
 import { useState } from 'react';
 import { nationName } from '../../engine/intl/intl';
 import { useGame } from '../../store/gameStore';
-import { Ovr } from '../components/Badges';
-import { CoachLink } from '../components/CoachBits';
-import { Crest } from '../components/Crest';
 import { Flag } from '../components/Flag';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Stat } from '../components/Page';
-import { money, seasonLabel } from '../format';
-import { playerOvr } from '../../engine/ratings';
+import { money, seasonLabel, signedMoney } from '../format';
+import { clientTeams } from '../leagues';
 
-/** End-of-season review: the user's season and every winner. */
+/** End-of-season review: the agency's season and every winner. */
 export function SeasonReviewPage() {
   const game = useGame();
   const reviews = [...(game.reviews ?? [])].sort((a, b) => b.season - a.season);
@@ -25,12 +21,9 @@ export function SeasonReviewPage() {
       </>
     );
   }
-  const u = review.user;
-  const team = game.teams[u.teamId];
-  const coach = u.coachId !== null ? game.coaches?.[u.coachId] : undefined;
-  const scorer = u.topScorer ? game.players[u.topScorer.playerId] : undefined;
-  const best = u.bestPlayer ? game.players[u.bestPlayer.playerId] : undefined;
-  const balance = u.revenue - u.expenses;
+  const a = review.agent;
+  const best = a.bestClient ? game.players[a.bestClient.playerId] : undefined;
+  const clubs = clientTeams(game);
 
   return (
     <>
@@ -46,89 +39,19 @@ export function SeasonReviewPage() {
         )}
       </PageHead>
 
-      <div className="hero" style={{ ['--h1' as string]: team.colors[0], ['--h2' as string]: '#0b1220' }} data-testid="review-hero">
-        <Crest team={team} size={96} />
-        <div>
-          <div className="row tiny" style={{ letterSpacing: '0.1em', textTransform: 'uppercase', fontWeight: 700, opacity: 0.85 }}>
-            La tua stagione · {u.leagueName}
-          </div>
-          <h1>{team.name}</h1>
-          <div className="hero-sub">
-            <b>{u.outcome}</b>
-            {coach && (
-              <span>
-                · Allenatore <CoachLink coach={coach} />
-              </span>
-            )}
-          </div>
-          {u.trophies.length > 0 && (
-            <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }} data-testid="review-trophies">
-              {u.trophies.map((t) => (
-                <span key={t} className="chip gold">
-                  <Trophy size={14} /> {t}
-                </span>
-              ))}
-            </div>
-          )}
+      <div className="grid grid-4" style={{ marginBottom: 16 }} data-testid="review-agency">
+        <Stat label="Assistiti a fine stagione" value={a.clients} />
+        <Stat label="Contratti firmati" value={a.deals} />
+        <Stat label="Entrate · uscite" value={`${money(a.income)} · ${money(a.expenses)}`} delta={`risultato ${signedMoney(a.income - a.expenses)}`} />
+        <Stat label="Cassa · reputazione" value={`${money(a.cash)} · ${a.reputation}`} />
+      </div>
+      {best && (
+        <div className="notice ok">
+          <span>
+            Il tuo assistito migliore: <PlayerLink player={best} />, media voto {a.bestClient!.rating.toFixed(2).replace('.', ',')}.
+          </span>
         </div>
-        <div className="hero-stats">
-          <div className="stat">
-            <span className="label">Posizione</span>
-            <span className="value">
-              {u.position}°/{u.size}
-            </span>
-          </div>
-          <div className="stat">
-            <span className="label">Punti</span>
-            <span className="value">{u.points}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <Stat label="Vittorie · pareggi · sconfitte" value={`${u.won} · ${u.drawn} · ${u.lost}`} />
-        <Stat label="Gol fatti · subiti" value={`${u.goalsFor} · ${u.goalsAgainst}`} />
-        <Stat label="Coppa nazionale" value={<span style={{ fontSize: 18 }}>{u.cup ?? '—'}</span>} />
-        <Stat label="Europa" value={<span style={{ fontSize: 18 }}>{u.europe ?? 'Non qualificata'}</span>} />
-      </div>
-      <div className="grid grid-3">
-        <Card title="Protagonisti">
-          <dl className="kv">
-            <dt>Capocannoniere</dt>
-            <dd>{scorer ? <><PlayerLink player={scorer} /> ({u.topScorer!.goals} gol)</> : '—'}</dd>
-            <dt>Miglior giocatore</dt>
-            <dd>
-              {best ? (
-                <>
-                  <PlayerLink player={best} /> (media voto {u.bestPlayer!.rating.toFixed(2).replace('.', ',')}) <Ovr value={playerOvr(best)} />
-                </>
-              ) : (
-                '—'
-              )}
-            </dd>
-          </dl>
-        </Card>
-        <Card title="Bilancio">
-          <dl className="kv">
-            <dt>Ricavi</dt>
-            <dd>{money(u.revenue)}</dd>
-            <dt>Costi</dt>
-            <dd>{money(u.expenses)}</dd>
-            <dt>Risultato</dt>
-            <dd className={balance >= 0 ? 't-good' : 't-bad'}>{money(balance)}</dd>
-            <dt>Cassa a fine stagione</dt>
-            <dd>{money(u.cashEnd)}</dd>
-          </dl>
-        </Card>
-        <Card title="Mercato">
-          <dl className="kv">
-            <dt>Arrivi</dt>
-            <dd>{u.arrivals}</dd>
-            <dt>Partenze</dt>
-            <dd>{u.departures}</dd>
-          </dl>
-        </Card>
-      </div>
+      )}
 
       <div className="grid grid-2">
         <Card title="Campionati" flush>
@@ -144,7 +67,7 @@ export function SeasonReviewPage() {
               </thead>
               <tbody>
                 {review.leagues.map((l) => (
-                  <tr key={l.competitionId} className={l.championId === u.teamId ? 'user-row' : undefined}>
+                  <tr key={l.competitionId} className={clubs.has(l.championId) ? 'user-row' : undefined}>
                     <td className="small">{l.name}</td>
                     <td>
                       <TeamLink team={game.teams[l.championId]} size={18} />
@@ -176,7 +99,7 @@ export function SeasonReviewPage() {
                     </tr>
                   )}
                   {review.cups.map((c) => (
-                    <tr key={c.compId} className={c.winnerId === u.teamId ? 'user-row' : undefined}>
+                    <tr key={c.compId} className={clubs.has(c.winnerId) ? 'user-row' : undefined}>
                       <td className="small">{c.name}</td>
                       <td>
                         <TeamLink team={game.teams[c.winnerId]} size={18} />
@@ -200,7 +123,7 @@ export function SeasonReviewPage() {
                     </tr>
                   )}
                   {review.europe.map((c) => (
-                    <tr key={c.compId} className={c.winnerId === u.teamId ? 'user-row' : undefined}>
+                    <tr key={c.compId} className={clubs.has(c.winnerId) ? 'user-row' : undefined}>
                       <td className="small">{c.name}</td>
                       <td>
                         <TeamLink team={game.teams[c.winnerId]} size={18} />

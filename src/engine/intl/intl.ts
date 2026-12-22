@@ -15,6 +15,7 @@
  * players (average OVR of the best eleven), with goals credited to players.
  */
 
+import { isClient } from '../agent/agent';
 import { INTL } from '../config';
 import { REGIONS, REGION_BY_ID } from '../generator/regions';
 import { doubleRoundRobin } from '../league/schedule';
@@ -351,29 +352,28 @@ export function internationalBreak(state: GameState, day: number): Player[] {
     for (let i = 0; i + 1 < free.length; i += 2) playMatch(state, rng, squads, 'friendly', 'Amichevole', free[i], free[i + 1]);
   }
   // Consequences for the clubs.
-  const userPlayers: Player[] = [];
+  const clients: Player[] = [];
   for (const squad of squads.values()) {
     for (const p of squad) {
       p.fitness = Math.max(50, p.fitness - INTL.breakFatigue);
       if (!p.injury && rng.chance(INTL.breakInjury)) {
         p.injury = pickInjury(rng);
-        if (p.teamId === state.meta.userTeamId) {
-          state.news.push({ season, kind: 'info', text: `${p.firstName} ${p.lastName} si infortuna in nazionale (${p.injury.type}, ${p.injury.matchesRemaining} partite)`, teamIds: [p.teamId], playerIds: [p.id] });
+        if (isClient(p)) {
+          state.news.push({ season, kind: 'info', text: `${p.firstName} ${p.lastName} si infortuna in nazionale (${p.injury.type}, ${p.injury.matchesRemaining} partite)`, playerIds: [p.id] });
         }
       }
-      if (p.teamId === state.meta.userTeamId) userPlayers.push(p);
+      if (isClient(p)) clients.push(p);
     }
   }
-  if (userPlayers.length > 0) {
+  if (clients.length > 0) {
     state.news.push({
       season,
       kind: 'info',
-      text: `Convocati in nazionale: ${userPlayers.map((p) => `${p.firstName} ${p.lastName} (${REGION_BY_ID[p.regionId]?.code ?? p.regionId})`).join(', ')}`,
-      teamIds: [state.meta.userTeamId],
-      playerIds: userPlayers.map((p) => p.id),
+      text: `Tuoi assistiti convocati in nazionale: ${clients.map((p) => `${p.firstName} ${p.lastName} (${REGION_BY_ID[p.regionId]?.code ?? p.regionId})`).join(', ')}`,
+      playerIds: clients.map((p) => p.id),
     });
   }
-  return userPlayers;
+  return clients;
 }
 
 // ---------------------------------------------------------------------------
@@ -478,12 +478,12 @@ function playTournament(state: GameState, compId: string, teams: string[], rng: 
   };
   state.intl.tournaments.push(t);
   for (const squad of squads.values()) for (const p of squad) p.intlTired = true;
-  const userPlayers = [...squads.values()].flat().filter((p) => p.teamId === state.meta.userTeamId);
+  const clients = [...squads.values()].flat().filter(isClient);
   state.news.push({
     season,
     kind: 'award',
-    text: `${t.name} ${season + 1}: vince ${nationName(winnerId)} (finale contro ${nationName(runnerUpId)})${t.topScorer ? `; capocannoniere ${state.players[t.topScorer.playerId]?.lastName ?? ''} con ${t.topScorer.goals} gol` : ''}${userPlayers.length ? `. I tuoi convocati: ${userPlayers.length}` : ''}`,
-    playerIds: userPlayers.map((p) => p.id),
+    text: `${t.name} ${season + 1}: vince ${nationName(winnerId)} (finale contro ${nationName(runnerUpId)})${t.topScorer ? `; capocannoniere ${state.players[t.topScorer.playerId]?.lastName ?? ''} con ${t.topScorer.goals} gol` : ''}${clients.length ? `. Tuoi assistiti presenti: ${clients.length}` : ''}`,
+    playerIds: clients.map((p) => p.id),
   });
   return t;
 }
@@ -521,15 +521,14 @@ export function winterTournament(state: GameState, day: number): void {
       if (!p) continue;
       p.intlAway = true;
       p.intlTired = false;
-      if (p.teamId === state.meta.userTeamId) away.push(p);
+      if (isClient(p)) away.push(p);
     }
     if (away.length) {
       state.news.push({
         season,
         kind: 'info',
         text: `${t.name}: ${away.map((p) => `${p.firstName} ${p.lastName}`).join(', ')} saltano le prossime giornate`,
-        teamIds: [state.meta.userTeamId],
-        playerIds: away.map((p) => p.id),
+          playerIds: away.map((p) => p.id),
       });
     }
   } else if (day === to) {

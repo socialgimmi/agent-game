@@ -4,17 +4,17 @@ import { nextRound, seasonFixtures, totalRounds } from '../../engine/league/roun
 import { useGame } from '../../store/gameStore';
 import { FixtureRow } from '../components/FixtureRow';
 import { PageHead } from '../components/Page';
-import { competitionName, LeaguePicker, userCompetitionId } from '../leagues';
+import { clientTeams, competitionName, LeaguePicker, homeCompetitionId } from '../leagues';
 
 export function Schedule() {
   const game = useGame();
-  const [comp, setComp] = useState(() => userCompetitionId(game));
+  const [comp, setComp] = useState(() => homeCompetitionId(game));
   const rounds = totalRounds(game, comp);
   const [round, setRound] = useState(() => nextRound(game, comp) ?? Math.max(1, rounds));
   const [mineOnly, setMineOnly] = useState(false);
-  const user = game.meta.userTeamId;
+  const clubs = clientTeams(game);
   const fixtures = mineOnly
-    ? game.fixtures.filter((f) => f.season === game.meta.season && (f.homeId === user || f.awayId === user)).sort((a, b) => a.day - b.day)
+    ? game.fixtures.filter((f) => f.season === game.meta.season && (clubs.has(f.homeId) || clubs.has(f.awayId))).sort((a, b) => a.day - b.day)
     : seasonFixtures(game, comp).filter((f) => f.round === round);
   const changeComp = (c: string) => {
     setComp(c);
@@ -27,7 +27,7 @@ export function Schedule() {
         <div className="toolbar" style={{ margin: 0 }}>
           {!mineOnly && <LeaguePicker game={game} value={comp} onChange={changeComp} />}
           <label className="row small">
-            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Solo la mia squadra
+            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Solo le squadre dei miei assistiti
           </label>
           {!mineOnly && rounds > 0 && (
             <>
@@ -50,7 +50,9 @@ export function Schedule() {
         </div>
       </PageHead>
       {fixtures.length === 0 ? (
-        <div className="card empty">Il calendario della nuova stagione sarà pronto quando inizierà il campionato.</div>
+        <div className="card empty">
+          {mineOnly && clubs.size === 0 ? 'Nessun tuo assistito ha una squadra.' : 'Il calendario della nuova stagione sarà pronto quando inizierà il campionato.'}
+        </div>
       ) : (
         <div className="card flush">
           <div className="table-wrap">

@@ -8,7 +8,7 @@
  *   arrives;
  * - CPU clubs sack coaches who fall well below expectations, let contracts
  *   expire or renew them, and fill their benches every summer (sometimes
- *   taking the coach of a smaller club, the user's included);
+ *   taking the coach of a smaller club);
  * - coaches gain or lose reputation with results and trophies, age and retire.
  *
  * These functions MUTATE the state.
@@ -17,7 +17,6 @@
 import { COACH } from '../config';
 import { teamEcon } from '../leagues/economy';
 import { LEAGUE_BY_ID, SEASON_DAYS } from '../leagues/leagues';
-import { teamCompetition } from '../league/game';
 import { computeStandings } from '../league/standings';
 import { roundMoney } from '../ratings';
 import { Rng } from '../rng';
@@ -85,19 +84,6 @@ export function compensationOf(state: GameState, coach: Coach): number {
   return roundMoney(remainingContract(state, coach) * COACH.compensationShare);
 }
 
-export interface CoachTerms {
-  coachId: number;
-  teamId: number;
-  /** Yearly salary asked. */
-  salary: number;
-  /** Paid to his current club. */
-  compensation: number;
-  /** Paid to the coach being replaced. */
-  severance: number;
-  willing: boolean;
-  reason?: string;
-}
-
 /** Salary a coach asks to a club (more from a club below his standing). */
 export function salaryAsk(coach: Coach, team: Team): number {
   const base = coachSalary(coach.reputation, teamEcon(team));
@@ -105,39 +91,6 @@ export function salaryAsk(coach: Coach, team: Team): number {
   let s = base * (1 + COACH.prestigeSalaryPerPoint * gap);
   if (coach.teamId !== null && coach.teamId !== team.id && !coach.interim) s = Math.max(s, coach.contract.salary * 1.15);
   return roundMoney(s);
-}
-
-/** What it takes for `teamId` to hire a coach, and whether he would come. */
-export function coachTerms(state: GameState, coachId: number, teamId: number): CoachTerms {
-  const coach = state.coaches[coachId];
-  const team = state.teams[teamId];
-  const current = teamCoach(state, teamId);
-  const terms: CoachTerms = {
-    coachId,
-    teamId,
-    salary: salaryAsk(coach, team),
-    compensation: compensationOf(state, coach),
-    severance: current && current.id !== coachId ? severanceOf(state, current) : 0,
-    willing: true,
-  };
-  const no = (reason: string) => ({ ...terms, willing: false, reason });
-  if (coach.retired) return no('Si è ritirato.');
-  if (coach.teamId === teamId) return no('È già il vostro allenatore.');
-  if (coach.interim) return no('È un tecnico delle giovanili, non è sul mercato.');
-  if (team.reputation < coach.reputation - COACH.freeReputationGap) return no('Ritiene il progetto non all’altezza delle sue ambizioni.');
-  if (coach.teamId !== null) {
-    const club = state.teams[coach.teamId];
-    const gap = state.meta.phase === 'offseason' ? COACH.poachReputationGap : COACH.poachReputationGap * 3;
-    if (team.reputation < club.reputation + gap) {
-      return no(
-        state.meta.phase === 'offseason'
-          ? `Non lascia ${club.name} per un club di pari livello.`
-          : `A stagione in corso lascerebbe ${club.name} solo per un club molto più importante.`,
-      );
-    }
-  }
-  if (state.meta.phase === 'seasonOver') return no('La stagione è finita: riprova durante la pausa estiva.');
-  return terms;
 }
 
 /** Last season of a new contract of `years` seasons. */
@@ -159,80 +112,6 @@ function releaseCoach(state: GameState, teamId: number, how: 'esonerato' | 'dime
   return coach;
 }
 
-/**
- * Hires a coach for a club: pays the compensation to his club and the
- * severance to the coach being replaced. Throws with an Italian message if
- * the deal is not possible.
- */
-export function hireCoach(state: GameState, coachId: number, teamId: number, years: number): Coach {
-  const terms = coachTerms(state, coachId, teamId);
-  if (!terms.willing) throw new Error(terms.reason ?? 'Non accetta.');
-  const team = state.teams[teamId];
-  const cost = terms.compensation + terms.severance;
-  if (teamId === state.meta.userTeamId && cost > Math.max(0, team.finances.cash)) {
-    throw new Error('Non hai abbastanza cassa per indennizzo e buonuscita.');
-  }
-  const coach = state.coaches[coachId];
-  const old = teamCoach(state, teamId);
-  if (old) {
-    pay(team, terms.severance);
-    releaseCoach(state, teamId, 'esonerato');
-    if (!old.interim) news(state, `${team.name}: esonerato ${coachName(old)}${terms.severance > 0 ? ` (buonuscita ${money(terms.severance)})` : ''}`, [teamId]);
-  }
-  const fromId = coach.teamId;
-  if (fromId !== null) {
-    const from = state.teams[fromId];
-    pay(team, terms.compensation);
-    receive(from, terms.compensation);
-    releaseCoach(state, fromId, 'dimesso');
-    news(state, `${coachName(coach)} lascia ${from.name} per ${team.name} (indennizzo ${money(terms.compensation)})`, [fromId, teamId]);
-    // His old club needs a coach at once.
-    replaceCoach(state, fromId, Rng.fromSeed(`${state.meta.seed}:coach-replace:${state.meta.season}:${fromId}:${coachId}`));
-  }
-  appointCoach(state, coach, teamId, terms.salary, contractEnd(state, years));
-  news(state, `${team.name}: il nuovo allenatore è ${coachName(coach)} (contratto fino al ${coach.contract.expiresSeason + 1})`, [teamId]);
-  return coach;
-}
-
-/** Sacks a club's coach: severance paid, caretaker appointed. */
-export function sackCoach(state: GameState, teamId: number): Coach {
-  const team = state.teams[teamId];
-  const old = teamCoach(state, teamId);
-  if (!old) throw new Error('La squadra non ha un allenatore.');
-  if (old.interim) throw new Error('È già un traghettatore: assumi un nuovo allenatore per sostituirlo.');
-  if (state.meta.phase === 'seasonOver') throw new Error('La stagione è finita: decidi nella pausa estiva.');
-  const severance = severanceOf(state, old);
-  pay(team, severance);
-  releaseCoach(state, teamId, 'esonerato');
-  const rng = Rng.fromSeed(`${state.meta.seed}:interim:${state.meta.season}:${teamId}:${old.id}`);
-  const interim = appointInterim(state, teamId, rng);
-  news(state, `${team.name}: esonerato ${coachName(old)} (buonuscita ${money(severance)}). Panchina affidata a ${coachName(interim)} (traghettatore)`, [teamId]);
-  return interim;
-}
-
-/** Salary asked to extend the contract of a club's coach. */
-export function coachRenewalAsk(state: GameState, teamId: number): number {
-  const coach = teamCoach(state, teamId);
-  if (!coach) return 0;
-  const team = state.teams[teamId];
-  if (coach.interim) return roundMoney(coachSalary(Math.max(coach.reputation, 35), teamEcon(team)));
-  return roundMoney(Math.max(coach.contract.salary, salaryAsk({ ...coach, teamId: null }, team)));
-}
-
-/** Extends (or confirms, for a caretaker) the coach's contract. */
-export function renewCoach(state: GameState, teamId: number, years: number): Coach {
-  const coach = teamCoach(state, teamId);
-  if (!coach) throw new Error('La squadra non ha un allenatore.');
-  const salary = coachRenewalAsk(state, teamId);
-  coach.contract = { salary, expiresSeason: Math.max(coach.contract.expiresSeason, contractEnd(state, years)) };
-  if (coach.interim) {
-    delete coach.interim;
-    coach.reputation = Math.max(coach.reputation, 30);
-    news(state, `${state.teams[teamId].name}: ${coachName(coach)} confermato allenatore`, [teamId]);
-  } else news(state, `${state.teams[teamId].name}: ${coachName(coach)} rinnova fino al ${coach.contract.expiresSeason + 1}`, [teamId]);
-  return coach;
-}
-
 // ---------------------------------------------------------------------------
 // CPU clubs
 // ---------------------------------------------------------------------------
@@ -249,44 +128,40 @@ function candidateValue(c: Coach, rng: Rng): number {
  */
 export function replaceCoach(state: GameState, teamId: number, rng: Rng, poach = false): Coach {
   const team = state.teams[teamId];
-  const isUser = teamId === state.meta.userTeamId;
-  if (!isUser) {
-    const pool = freeCoaches(state).filter((c) => team.reputation >= c.reputation - COACH.freeReputationGap);
-    if (poach) {
-      for (const c of Object.values(state.coaches)) {
-        if (c.retired || c.interim || c.teamId === null || c.teamId === teamId) continue;
-        if (state.teams[c.teamId].reputation + COACH.poachReputationGap * 3 > team.reputation) continue;
-        if (team.reputation < c.reputation - COACH.freeReputationGap) continue;
-        pool.push(c);
-      }
-    }
-    const ranked = pool
-      .map((c) => ({ c, v: candidateValue(c, rng) - (c.teamId !== null ? 4 : 0) }))
-      .sort((a, b) => b.v - a.v);
-    for (const { c } of ranked.slice(0, 6)) {
-      const comp = compensationOf(state, c);
-      if (comp > Math.max(0, team.finances.cash) * 0.3) continue;
-      // Poaching does not always work out.
-      if (c.teamId !== null && !rng.chance(0.5)) continue;
-      const salary = salaryAsk(c, team);
-      const fromId = c.teamId;
-      if (fromId !== null) {
-        const from = state.teams[fromId];
-        pay(team, comp);
-        receive(from, comp);
-        releaseCoach(state, fromId, 'dimesso');
-        news(state, `${coachName(c)} lascia ${from.name} per ${team.name} (indennizzo ${money(comp)})`, [fromId, teamId]);
-        replaceCoach(state, fromId, rng, false);
-      }
-      appointCoach(state, c, teamId, salary, contractEnd(state, rng.int(1, 3)));
-      if (LEAGUE_BY_ID[team.leagueId]?.level === 1 || fromId === state.meta.userTeamId) {
-        news(state, `${team.name} affida la panchina a ${coachName(c)}`, [teamId]);
-      }
-      return c;
+  const pool = freeCoaches(state).filter((c) => team.reputation >= c.reputation - COACH.freeReputationGap);
+  if (poach) {
+    for (const c of Object.values(state.coaches)) {
+      if (c.retired || c.interim || c.teamId === null || c.teamId === teamId) continue;
+      if (state.teams[c.teamId].reputation + COACH.poachReputationGap * 3 > team.reputation) continue;
+      if (team.reputation < c.reputation - COACH.freeReputationGap) continue;
+      pool.push(c);
     }
   }
+  const ranked = pool
+    .map((c) => ({ c, v: candidateValue(c, rng) - (c.teamId !== null ? 4 : 0) }))
+    .sort((a, b) => b.v - a.v);
+  for (const { c } of ranked.slice(0, 6)) {
+    const comp = compensationOf(state, c);
+    if (comp > Math.max(0, team.finances.cash) * 0.3) continue;
+    // Poaching does not always work out.
+    if (c.teamId !== null && !rng.chance(0.5)) continue;
+    const salary = salaryAsk(c, team);
+    const fromId = c.teamId;
+    if (fromId !== null) {
+      const from = state.teams[fromId];
+      pay(team, comp);
+      receive(from, comp);
+      releaseCoach(state, fromId, 'dimesso');
+      news(state, `${coachName(c)} lascia ${from.name} per ${team.name} (indennizzo ${money(comp)})`, [fromId, teamId]);
+      replaceCoach(state, fromId, rng, false);
+    }
+    appointCoach(state, c, teamId, salary, contractEnd(state, rng.int(1, 3)));
+    if (LEAGUE_BY_ID[team.leagueId]?.level === 1) {
+      news(state, `${team.name} affida la panchina a ${coachName(c)}`, [teamId]);
+    }
+    return c;
+  }
   const interim = appointInterim(state, teamId, rng);
-  if (isUser) news(state, `Panchina affidata al traghettatore ${coachName(interim)}: assumi un nuovo allenatore dalla pagina Allenatori`, [teamId]);
   return interim;
 }
 
@@ -321,7 +196,6 @@ export function cpuCoachReview(state: GameState, day: number): void {
     const expected = expectedRanks(state, table);
     table.forEach((row, i) => {
       const teamId = row.teamId;
-      if (teamId === state.meta.userTeamId) return;
       const coach = teamCoach(state, teamId);
       if (!coach || coach.interim) return;
       const spell = coach.career.at(-1);
@@ -335,7 +209,7 @@ export function cpuCoachReview(state: GameState, day: number): void {
       releaseCoach(state, teamId, 'esonerato');
       const next = replaceCoach(state, teamId, rng);
       const level = LEAGUE_BY_ID[team.leagueId]?.level ?? 9;
-      if (level === 1 || comp.id === teamCompetition(state.teams[state.meta.userTeamId])) {
+      if (level === 1) {
         news(state, `${team.name} esonera ${coachName(coach)} (${i + 1}° posto): ${next.interim ? 'squadra al traghettatore' : 'arriva'} ${coachName(next)}`, [teamId]);
       }
     });
@@ -401,7 +275,6 @@ function ageCoach(c: Coach, age: number, rng: Rng): void {
 export function coachesOffseason(state: GameState, rng: Rng): void {
   const season = state.meta.season;
   const S = season - 1;
-  const userId = state.meta.userTeamId;
   // 1. Ageing and retirements.
   for (const c of Object.values(state.coaches)) {
     if (c.retired) continue;
@@ -413,12 +286,10 @@ export function coachesOffseason(state: GameState, rng: Rng): void {
     const teamId = c.teamId;
     if (teamId !== null) releaseCoach(state, teamId, 'scadenza');
     c.retired = true;
-    if (teamId === userId) news(state, `${coachName(c)} si ritira a ${age} anni: serve un nuovo allenatore`, [userId]);
   }
   // 2. CPU clubs: expired contracts, caretakers, disappointing seasons.
   const vacant: number[] = [];
   for (const team of state.teams) {
-    if (team.id === userId) continue;
     const coach = teamCoach(state, team.id);
     if (!coach) {
       vacant.push(team.id);
@@ -454,35 +325,7 @@ export function coachesOffseason(state: GameState, rng: Rng): void {
     if (teamCoach(state, teamId)) continue;
     replaceCoach(state, teamId, rng, true);
   }
-  // The user's club: the coach must have a contract (warning; he leaves at the start of the season).
-  const userCoach = teamCoach(state, userId);
-  if (!userCoach) replaceCoach(state, userId, rng);
-  else if (userCoach.contract.expiresSeason < season && !userCoach.interim) {
-    news(state, `Il contratto di ${coachName(userCoach)} è scaduto: rinnovalo prima dell’inizio della stagione o se ne andrà`, [userId]);
-  }
   refillFreeCoaches(state, rng);
-}
-
-/** Start of the season: the user's coach without a contract leaves. */
-export function userCoachContractCheck(state: GameState, rng: Rng): void {
-  const userId = state.meta.userTeamId;
-  const coach = teamCoach(state, userId);
-  if (coach && coach.contract.expiresSeason < state.meta.season) {
-    if (coach.interim) {
-      coach.contract.expiresSeason = state.meta.season;
-      return;
-    }
-    releaseCoach(state, userId, 'scadenza');
-    news(state, `${coachName(coach)} lascia la squadra a fine contratto`, [userId]);
-    replaceCoach(state, userId, rng);
-  }
-  // Every club must have a coach.
-  for (const team of state.teams) if (!teamCoach(state, team.id)) replaceCoach(state, team.id, rng);
-}
-
-/** Yearly wages of a club's coach. */
-export function coachWages(state: GameState, teamId: number): number {
-  return teamCoach(state, teamId)?.contract.salary ?? 0;
 }
 
 function money(x: number): string {

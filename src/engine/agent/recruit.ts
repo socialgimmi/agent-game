@@ -1,0 +1,195 @@
+/** Finding clients: who can be approached, the chance of a yes, mandates. These functions MUTATE the state. */
+
+import { AGENT } from '../config';
+import { ageOf, playerOvr } from '../ratings';
+import { Rng } from '../rng';
+import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player } from '../types';
+import { agentLevel, book, clientCapacity, isLocalClub, mandateOf, sendMessage, spendDays, teamCountryOf, worksIn } from './agent';
+import { absoluteWeek } from './time';
+
+export type Outcome = { ok: true; message: string } | { ok: false; reason: string };
+
+const fullName = (p: Player) => `${p.firstName} ${p.lastName}`;
+
+export function isMinor(state: Pick<GameState, 'meta'>, p: Player): boolean {
+  return ageOf(p, state.meta.season) < AGENT.adultAge;
+}
+
+/** Country where a player can be met: his club's, or his own if he has no club. */
+export function playerCountry(state: Pick<GameState, 'teams'>, p: Player): string {
+  return p.teamId === null ? p.regionId : teamCountryOf(state.teams[p.teamId]);
+}
+
+export function tripCost(state: Pick<GameState, 'teams' | 'agent'>, p: Player): number {
+  return playerCountry(state, p) === state.agent.country ? AGENT.travelCost : AGENT.travelCost * AGENT.travelAbroadFactor;
+}
+
+/** Players the agent can hear about at his level (some may already have an agent). */
+export function isWithinReach(state: Pick<GameState, 'meta' | 'teams' | 'agent'>, p: Player): boolean {
+  if (p.retired || ageOf(p, state.meta.season) < AGENT.minAge) return false;
+  return playerOvr(p) <= agentLevel(state.agent).maxOvr && worksIn(state.agent, playerCountry(state, p));
+}
+
+/** Why a player cannot be approached now (null = he can). */
+export function approachObstacle(state: GameState, p: Player): string | null {
+  const a = state.agent;
+  if (p.retired) return 'Si è ritirato.';
+  if (p.agentId === USER_AGENT) return 'È già un tuo assistito.';
+  if (p.agentId === OTHER_AGENT) return 'Ha già un procuratore.';
+  if (ageOf(p, state.meta.season) < AGENT.minAge) return `Troppo giovane: si può firmare un mandato dai ${AGENT.minAge} anni.`;
+  if (!worksIn(a, playerCountry(state, p))) return 'Gioca in un paese in cui non sei ancora conosciuto.';
+  if (playerOvr(p) > agentLevel(a).maxOvr) return 'È fuori dalla tua portata: ti serve più reputazione.';
+  const until = a.refusals[p.id];
+  if (until !== undefined && until > absoluteWeek(state)) return `Ti ha detto di no: puoi riprovare tra ${until - absoluteWeek(state)} settimane.`;
+  if (a.mandates.length >= clientCapacity(a)) return 'Hai già il massimo di assistiti che riesci a seguire.';
+  if (a.time < AGENT.days.approach) return 'Non hai più tempo questa settimana.';
+  if (a.cash < tripCost(state, p)) return 'Non hai abbastanza soldi per il viaggio.';
+  return null;
+}
+
+export interface MandateTerms {
+  commission: number;
+  years: number;
+}
+
+/** Terms brought within the rules (minors: one season, no commission). */
+export function legalTerms(state: Pick<GameState, 'meta'>, p: Player, t: MandateTerms): MandateTerms {
+  const minor = isMinor(state, p);
+  return {
+    commission: minor ? 0 : Math.max(AGENT.commissionMin, Math.min(AGENT.commissionMax, t.commission)),
+    years: Math.max(1, Math.min(minor ? AGENT.minorMaxYears : AGENT.mandateMaxYears, Math.round(t.years))),
+  };
+}
+
+export interface ChanceFactor {
+  label: string;
+  effect: number;
+}
+
+/** Chance that the player signs, with the factors shown to the user. */
+export function approachChance(state: GameState, p: Player, terms: MandateTerms): { chance: number; factors: ChanceFactor[] } {
+  const C = AGENT.approach;
+  const a = state.agent;
+  const t = legalTerms(state, p, terms);
+  const minor = isMinor(state, p);
+  const expected = Math.max(0, (playerOvr(p) - C.expectedReputation.fromOvr) * C.expectedReputation.perPoint);
+  const factors: ChanceFactor[] = [
+    { label: 'Il tuo carisma', effect: (a.skills.charisma - AGENT.baseSkill) * C.perCharisma },
+    { label: 'La tua reputazione rispetto al suo livello', effect: (a.reputation - expected) * C.perReputation },
+  ];
+  if (minor) factors.push({ label: 'Consenso della famiglia', effect: C.family + a.skills.legal * C.perLegalFamily });
+  else factors.push({ label: 'Commissione richiesta', effect: -(t.commission - C.commissionReference) * 100 * C.perCommissionPoint });
+  if (t.years > 1) factors.push({ label: 'Durata del mandato', effect: -(t.years - 1) * C.perExtraYear });
+  if (p.teamId === null) factors.push({ label: 'È senza squadra', effect: C.free });
+  else if (isLocalClub(a, state.teams[p.teamId])) factors.push({ label: 'Gioca nella tua zona', effect: C.sameZone });
+  const sum = factors.reduce((s, f) => s + f.effect, C.base);
+  return { chance: Math.max(C.min, Math.min(C.max, sum)), factors };
+}
+
+/** The agent meets a player and offers him a mandate. */
+export function approachPlayer(state: GameState, playerId: number, terms: MandateTerms): Outcome {
+  const p = state.players[playerId];
+  if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
+  const obstacle = approachObstacle(state, p);
+  if (obstacle) return { ok: false, reason: obstacle };
+  const t = legalTerms(state, p, terms);
+  const { chance } = approachChance(state, p, t);
+  spendDays(state, AGENT.days.approach);
+  book(state, 'travel', -tripCost(state, p), `Viaggio per incontrare ${fullName(p)}`, p.id);
+  const rng = Rng.fromSeed(`${state.meta.seed}:incontro:${absoluteWeek(state)}:${p.id}`);
+  if (!rng.chance(chance)) {
+    state.agent.refusals[p.id] = absoluteWeek(state) + AGENT.approach.cooldownWeeks;
+    return { ok: false, reason: isMinor(state, p) ? `La famiglia di ${fullName(p)} non è convinta.` : `${fullName(p)} non accetta la tua proposta.` };
+  }
+  const mandate: Mandate = {
+    playerId: p.id,
+    startSeason: state.meta.season,
+    expiresSeason: state.meta.season + t.years - 1,
+    commission: t.commission,
+    trust: AGENT.trust.start,
+    teamId: p.teamId,
+  };
+  state.agent.mandates.push(mandate);
+  p.agentId = USER_AGENT;
+  sendMessage(state, {
+    kind: 'mandate',
+    title: `${fullName(p)} è un tuo assistito`,
+    text: `Mandato fino a giugno ${mandate.expiresSeason + 1}${t.commission > 0 ? `, commissione del ${formatShare(t.commission)}` : ', senza commissioni finché è minorenne'}.`,
+    playerId: p.id,
+  });
+  return { ok: true, message: `${fullName(p)} firma il mandato con te.` };
+}
+
+export function formatShare(x: number): string {
+  return `${(Math.round(x * 1000) / 10).toString().replace('.', ',')}%`;
+}
+
+/** Whether the client would extend the mandate on these terms. */
+export function wouldRenewMandate(state: GameState, m: Mandate, terms: MandateTerms): boolean {
+  const T = AGENT.trust;
+  const t = legalTerms(state, state.players[m.playerId], terms);
+  // A client who was a minor paid nothing: his first commission is judged against the usual one.
+  const before = m.commission > 0 ? m.commission : AGENT.approach.commissionReference;
+  const extra = Math.max(0, (t.commission - before) * 100);
+  return m.trust + state.agent.skills.charisma * T.renewCharisma - extra * T.renewPerCommissionPoint >= T.renewNeeded;
+}
+
+/** Extends a mandate in its last season. */
+export function renewMandate(state: GameState, playerId: number, terms: MandateTerms): Outcome {
+  const m = mandateOf(state, playerId);
+  const p = state.players[playerId];
+  if (!m || !p) return { ok: false, reason: 'Non è un tuo assistito.' };
+  if (m.expiresSeason > state.meta.season) return { ok: false, reason: 'Il mandato si rinnova nell’ultima stagione.' };
+  const until = state.agent.refusals[p.id];
+  if (until !== undefined && until > absoluteWeek(state)) return { ok: false, reason: `Ne riparlerete tra ${until - absoluteWeek(state)} settimane.` };
+  const t = legalTerms(state, p, terms);
+  if (!wouldRenewMandate(state, m, t)) {
+    state.agent.refusals[p.id] = absoluteWeek(state) + Math.ceil(AGENT.approach.cooldownWeeks / 3);
+    return { ok: false, reason: `${fullName(p)} non è convinto: serve più fiducia o una commissione più bassa.` };
+  }
+  m.expiresSeason = state.meta.season + t.years;
+  m.commission = t.commission;
+  return { ok: true, message: `${fullName(p)} rinnova il mandato fino a giugno ${m.expiresSeason + 1}.` };
+}
+
+/** Ends a mandate (by the agent, the player, expiry or retirement): offers and future commissions are lost. */
+export function endMandate(state: GameState, playerId: number): void {
+  const a = state.agent;
+  a.mandates = a.mandates.filter((m) => m.playerId !== playerId);
+  a.deals = a.deals.filter((d) => d.playerId !== playerId);
+  a.searches = a.searches.filter((id) => id !== playerId);
+  for (const o of a.offers) if (o.playerId === playerId && o.status === 'pending') o.status = 'withdrawn';
+  const p = state.players[playerId];
+  if (p && p.agentId === USER_AGENT) p.agentId = null;
+}
+
+/** The agent gives up a client, who will not listen to him for a while. */
+export function dropClient(state: GameState, playerId: number): Outcome {
+  if (!mandateOf(state, playerId)) return { ok: false, reason: 'Non è un tuo assistito.' };
+  const p = state.players[playerId];
+  endMandate(state, playerId);
+  state.agent.refusals[playerId] = absoluteWeek(state) + AGENT.approach.cooldownWeeks;
+  return { ok: true, message: `Il mandato con ${fullName(p)} è concluso.` };
+}
+
+/**
+ * Other agents: at the start of a game each player may already have one; every
+ * summer some sign and some leave, so the shares of AGENT.represented hold.
+ */
+export function assignOtherAgents(state: GameState, rng: Rng, turnover = 1): void {
+  for (const p of Object.values(state.players)) {
+    if (p.retired || p.agentId === USER_AGENT) continue;
+    const age = ageOf(p, state.meta.season);
+    if (age < AGENT.minAge) continue;
+    const ovr = playerOvr(p);
+    const share = (AGENT.represented.find((x) => ovr <= x.maxOvr)?.p ?? 1) * (age < AGENT.adultAge ? AGENT.representedMinorFactor : 1);
+    if (p.agentId === OTHER_AGENT) {
+      if (rng.chance((1 - share) * turnover)) p.agentId = null;
+    } else if (rng.chance(share * turnover)) p.agentId = OTHER_AGENT;
+  }
+}
+
+/** Adds or removes a player from the followed ones. */
+export function toggleShortlist(state: GameState, playerId: number): void {
+  state.shortlist = state.shortlist.includes(playerId) ? state.shortlist.filter((id) => id !== playerId) : [...state.shortlist, playerId];
+}

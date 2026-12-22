@@ -7,7 +7,7 @@
  * `npm test`: the statistical test checks that results stay realistic.
  */
 
-import type { AttributeKey, CoachStyle, FormationId, Position, Role } from './types';
+import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, FormationId, Position, Role } from './types';
 
 // ---------------------------------------------------------------------------
 // League and world generation
@@ -185,7 +185,8 @@ export const ECONOMY = {
   /** Yearly salary of a 60-OVR player. */
   salaryAt60: 270_000,
   salaryGrowthPerPoint: 0.13,
-  minSalary: 60_000,
+  /** Minimum wage (× league wage factor), blended in smoothly so that lower divisions still pay by level. */
+  minSalary: 100_000,
   /** Older players ask for a bit more relative to their level. */
   salaryVeteranBonus: 0.15,
   /**
@@ -198,7 +199,7 @@ export const ECONOMY = {
   /** Ticket prices follow the league economy even more softly. */
   ticketEconExponent: 0.45,
   /** Floor for yearly salaries in the poorest leagues. */
-  absoluteMinSalary: 20_000,
+  absoluteMinSalary: 2_500,
 };
 
 // ---------------------------------------------------------------------------
@@ -487,17 +488,6 @@ export const YOUTH = {
   levelPotentialBonus: 1,
   /** Free agents kept available on the market after each off-season, per league. */
   freeAgentPoolPerLeague: 8,
-  /** Scouting: chance that a new academy player comes from the scouted country / plays the scouted role. */
-  scoutRegionChance: 0.7,
-  scoutRoleChance: 0.75,
-  /** A network abroad finds slightly better prospects, at a yearly cost (home focus is cheaper). */
-  scoutAbroadPotential: 2,
-  scoutAbroadCost: 900_000,
-  scoutHomeCost: 250_000,
-  /** Development loans: minimum age, target club level (player OVR + gap), appearances for the full bonus. */
-  loanMinAge: 17,
-  loanLevelGap: 4,
-  loanRegularApps: 15,
 };
 
 /** In-season training of academy players. */
@@ -515,10 +505,6 @@ export const TRAINING = {
     fisico: ['pace', 'stamina', 'strength'],
     portiere: ['diving', 'handling', 'reflexes', 'positioning'],
   } as Record<string, AttributeKey[]>,
-  focusFactor: 2,
-  otherFactor: 0.75,
-  /** Uncertainty (± OVR points) of scouted potential by the user's academy level (index = level). */
-  scoutError: [0, 8, 6, 5, 4, 3],
 };
 
 
@@ -527,9 +513,6 @@ export const TRAINING = {
 // ---------------------------------------------------------------------------
 
 export const CONTRACTS = {
-  /** A player's renewal request = salary demand × a personal factor in this range. */
-  askFactorMin: 0.95,
-  askFactorMax: 1.25,
   maxYears: 5,
   /**
    * CPU teams renew a player whose contract expires if he is among the best
@@ -542,11 +525,10 @@ export const CONTRACTS = {
 };
 
 export const TRANSFERS = {
+  /** Contracts signed within these matchdays count the current season as the first. */
+  sameSeasonDays: 2,
   /** New contracts after a transfer last this many seasons. */
   contractYears: 3,
-  /** Roster limits for the user's team (CPU teams use GENERATION min/max). */
-  userMaxRoster: 32,
-  userMinRoster: 18,
   /**
    * CPU clubs refuse to sell only below this squad size (a rare case): after
    * any sale or loan they sign a replacement, refilling up to cpuRefillTo.
@@ -567,9 +549,7 @@ export const MARKET = {
   winterFrom: 23,
   winterTo: 26,
   /** Market days in the off-season played automatically when the season ends. */
-  offseasonAutoDays: 3,
-  /** Pending offers expire after this many market days. */
-  offerLifetimeDays: 3,
+  offseasonAutoDays: 1,
 
   // --- What a club asks for its players ------------------------------------
   /** Multiplier on market value by the player's rank in his club (by OVR). */
@@ -584,8 +564,6 @@ export const MARKET = {
   expiringDiscount: 0.6,
   /** Club with negative cash sells for less. */
   brokeDiscount: 0.85,
-  /** A bid at least this share of the asking price gets a counter-offer instead of a refusal. */
-  counterThreshold: 0.75,
   /** Players ask more to join a less prestigious club: +1% salary per reputation point of difference. */
   reputationWageFactor: 0.01,
 
@@ -593,33 +571,16 @@ export const MARKET = {
   /** Probability that a CPU club looks for a signing on a market day (in season / off-season). */
   cpuActivitySeason: 0.45,
   cpuActivityOffseason: 0.7,
-  /** CPU offers for user players: fee = value × random factor in this range. */
-  offerFeeMin: 0.95,
-  offerFeeMax: 1.3,
-  /** Most a CPU club pays (× market value) when answering a counter-offer. */
-  cpuMaxPayFactor: 1.4,
-  /** Probability per market day that a CPU club proposes one of its players to the user. */
-  proposalChance: 0.5,
-  /** Proposals are made at this share of the asking price. */
-  proposalDiscount: 0.95,
   /** CPU clubs put on the transfer list players ranked below this in their squad (aged 24+). */
   cpuListFromRank: 20,
-  /** Probability per market day of an opportunistic bid for one of the user's best players. */
-  opportunisticBidChance: 0.5,
   /** CPU clubs never sell their best N players to another CPU club (protects weak teams). */
   cpuProtectedTop: 6,
   /** Extra interest in listed players (selection weight). */
   listedInterest: 2,
 
-  // --- Loans ----------------------------------------------------------------
-  /** Loan fee = this share of the market value. */
-  loanFeeShare: 0.1,
   /** CPU clubs lend only players ranked below this in their squad. */
   loanMinRank: 14,
 
-  // --- Quick sale -------------------------------------------------------------
-  /** "Sell now" to the best interested club at this share of the market value. */
-  quickSaleFactor: 0.85,
 };
 
 
@@ -645,7 +606,6 @@ export const FINANCE = {
   /** Demand changes with (reference / price)^elasticity. */
   priceElasticity: 1.3,
   minTicketPrice: 5,
-  maxTicketPrice: 150,
   /** Recent form (last 5 results) changes attendance and merchandising by up to ±this. */
   formEffect: 0.15,
 
@@ -685,8 +645,6 @@ export const FINANCE = {
   championFanBonus: 0.05,
   /** The board allows yearly wages up to this share of the expected revenue. */
   wageBudgetShare: 0.95,
-  /** The user's wage cap is at least this much above the current wage bill at the start of a season. */
-  userWageHeadroom: 0.1,
   /** Rich clubs may also spend this share of their cash on wages each season. */
   cashToWages: 0.15,
   /** CPU clubs over the wage budget by more than this factor release players. */
@@ -811,8 +769,6 @@ export const REVENUE = {
   ffpFineRatio: 0.9,
   /** Fine = this share of the excess wages. */
   ffpFineShare: 0.25,
-  /** Seasons of accounts kept. */
-  historySeasons: 10,
   /** User wage share (of expected revenue) the board accepts. */
   wageShareMin: 0.6,
   wageShareMax: 1.1,
@@ -823,33 +779,7 @@ export const REVENUE = {
 // ---------------------------------------------------------------------------
 
 export const TEAM_TRAINING = {
-  /** Fitness recovery per matchday and injury risk by intensity. */
-  recovery: { bassa: 3, normale: 0, alta: -3 } as Record<string, number>,
-  injury: { bassa: 0.85, normale: 1, alta: 1.2 } as Record<string, number>,
-  /** In-season growth of first-team players (≤ maxAge) by intensity, as a share of their yearly expected growth. */
-  growth: { bassa: -0.1, normale: 0, alta: 0.15 } as Record<string, number>,
-  growthMaxAge: 24,
-  /** Match effect of the focus on the team units. */
-  focus: {
-    bilanciato: { attack: 1, midfield: 1, defense: 1 },
-    attacco: { attack: 1.03, midfield: 1, defense: 0.985 },
-    difesa: { attack: 0.985, midfield: 1, defense: 1.03 },
-    possesso: { attack: 0.995, midfield: 1.03, defense: 0.995 },
-    fisico: { attack: 1, midfield: 1, defense: 1 },
-    tattica: { attack: 1, midfield: 1, defense: 1 },
-  } as Record<string, { attack: number; midfield: number; defense: number }>,
-  /** Physical focus: less fatigue in matches. */
-  physicalFatigue: 0.9,
-  /** Attributes emphasised by each focus in in-season development. */
-  attrs: {
-    bilanciato: [],
-    attacco: ['finishing', 'longShots', 'dribbling', 'composure'],
-    difesa: ['tackling', 'marking', 'positioning', 'heading'],
-    possesso: ['passing', 'vision', 'ballControl'],
-    fisico: ['pace', 'stamina', 'strength'],
-    tattica: ['positioning', 'vision', 'composure'],
-  } as Record<string, AttributeKey[]>,
-  /** Formation familiarity: gain per matchday for the formation in use (×2 with the tactical focus), decay of the others, floor. */
+  /** Formation familiarity: gain per matchday for the formation in use, decay of the others, floor. */
   familiarityGain: 6,
   familiarityDecay: 1,
   familiarityFloor: 50,
@@ -890,6 +820,8 @@ export const INTL = {
 // ---------------------------------------------------------------------------
 
 export const COACH = {
+  /** Matchdays between two full reviews of the formation. */
+  formationReviewDays: 6,
   /** Overall rating: weights of the attributes. */
   ovrWeights: { tactics: 0.35, motivation: 0.2, fitness: 0.15, youth: 0.1, discipline: 0.1, adaptability: 0.1 },
   /** Generation: target overall = base + perRep × club reputation (± noise). */
@@ -1026,3 +958,158 @@ export const CUP = {
   /** Final at a neutral venue: each finalist's share of the gate (× econ). */
   finalGate: 1_500_000,
 };
+
+// ---------------------------------------------------------------------------
+// The agent (the user)
+// ---------------------------------------------------------------------------
+
+/** Weeks of the agent's year before the first matchday (the summer market). Weeks + matchdays = 52. */
+export const CALENDAR = { summerWeeks: 6, weeksPerYear: 52 };
+
+export const AGENT = {
+  ageMin: 21,
+  ageMax: 60,
+  /** Every background starts from these skills, cash and reputation, plus its own bonuses. */
+  baseSkill: 20,
+  baseCash: 9_000,
+  baseReputation: 2,
+  backgrounds: {
+    exCalciatore: { skills: { scouting: 25, charisma: 10, legal: -10, marketing: -5 }, cash: 0, reputation: 2 },
+    avvocato: { skills: { legal: 30, negotiation: 10, scouting: -10, charisma: -5 }, cash: 3_000, reputation: 0 },
+    commerciale: { skills: { negotiation: 20, marketing: 20, scouting: -10, legal: -5 }, cash: 2_000, reputation: 0 },
+    giornalista: { skills: { network: 25, marketing: 10, charisma: 5, negotiation: -10, legal: -5 }, cash: 0, reputation: 1 },
+  } as Record<AgentBackground, { skills: Partial<Record<AgentSkillKey, number>>; cash: number; reputation: number }>,
+  /** Countries and cities where a career can start (Italian cities carry the zone of their clubs). */
+  cities: {
+    it: [['Milano', 'N'], ['Torino', 'N'], ['Verona', 'N'], ['Bologna', 'C'], ['Firenze', 'C'], ['Roma', 'C'], ['Napoli', 'S'], ['Bari', 'S'], ['Palermo', 'S']],
+    en: [['Londra'], ['Manchester'], ['Birmingham'], ['Leeds']],
+    fr: [['Parigi'], ['Lione'], ['Marsiglia'], ['Lilla']],
+    de: [['Berlino'], ['Monaco di Baviera'], ['Colonia'], ['Amburgo']],
+    es: [['Madrid'], ['Barcellona'], ['Siviglia'], ['Valencia']],
+  } as Record<string, [string, ('N' | 'C' | 'S')?][]>,
+
+  /**
+   * Career levels by reputation: how strong a player the agent can approach,
+   * how many clients he can follow, the most prestigious clubs that answer
+   * his calls and whether he works abroad.
+   */
+  levels: [
+    { id: 'esordiente', reputation: 0, maxOvr: 54, clients: 6, maxClubReputation: 34, abroad: false },
+    { id: 'locale', reputation: 15, maxOvr: 60, clients: 9, maxClubReputation: 50, abroad: false },
+    { id: 'nazionale', reputation: 35, maxOvr: 68, clients: 13, maxClubReputation: 72, abroad: true },
+    { id: 'internazionale', reputation: 60, maxOvr: 77, clients: 18, maxClubReputation: 88, abroad: true },
+    { id: 'super', reputation: 82, maxOvr: 99, clients: 25, maxClubReputation: 100, abroad: true },
+  ],
+
+  // --- Time and money -------------------------------------------------------
+  /** Working days per week, and days taken by each activity. */
+  daysPerWeek: 5,
+  days: { approach: 1, search: 1, negotiate: 1, renewal: 1 },
+  /** Weekly cost of living, and cost of a trip to meet a player (abroad: multiplied). */
+  livingPerWeek: 110,
+  travelCost: 60,
+  travelAbroadFactor: 6,
+
+  // --- Mandates ---------------------------------------------------------------
+  minAge: 16,
+  adultAge: 18,
+  commissionMin: 0.03,
+  commissionMax: 0.1,
+  commissionDefault: 0.06,
+  mandateMaxYears: 3,
+  /** Minors: one-season mandates, no commission. */
+  minorMaxYears: 1,
+  /** Chance that a player accepts the agent: base plus effects (per unit of each factor). */
+  approach: {
+    base: 0.5,
+    perCharisma: 0.005,
+    /** Agent's reputation above or below what a player of that level expects. */
+    perReputation: 0.012,
+    expectedReputation: { fromOvr: 46, perPoint: 2.3 },
+    commissionReference: 0.06,
+    perCommissionPoint: 0.07,
+    perExtraYear: 0.07,
+    sameZone: 0.08,
+    /** Player without a club: he needs help. */
+    free: 0.12,
+    /** Minors: the family has to agree too (legal competence reassures it). */
+    family: -0.2,
+    perLegalFamily: 0.004,
+    min: 0.03,
+    max: 0.95,
+    /** Weeks before a player who said no can be asked again. */
+    cooldownWeeks: 12,
+  },
+  trust: {
+    start: 50,
+    signed: 8,
+    /** Refusing an offer the player likes. */
+    refusedEnthusiast: -8,
+    refusedFavourable: -3,
+    weekWithoutClub: -1.5,
+    contractLapsed: -12,
+    /** Below this the player revokes the mandate. */
+    revokeBelow: 10,
+    /** Trust (plus charisma × factor) needed to renew the mandate; each extra point of commission costs trust. */
+    renewNeeded: 45,
+    renewCharisma: 0.2,
+    renewPerCommissionPoint: 4,
+  },
+  /** Share of players already represented by somebody else, by OVR (upper bound inclusive); minors less. */
+  represented: [
+    { maxOvr: 48, p: 0.1 },
+    { maxOvr: 54, p: 0.25 },
+    { maxOvr: 60, p: 0.5 },
+    { maxOvr: 66, p: 0.78 },
+    { maxOvr: 99, p: 0.96 },
+  ],
+  representedMinorFactor: 0.3,
+  /** Part of the players who reconsider their agent every summer. */
+  representedTurnover: 0.3,
+
+  // --- Offers -----------------------------------------------------------------
+  offers: {
+    lifetimeWeeks: 3,
+    /** First salary offered and most the club would pay, as shares of the player's request. */
+    first: [0.8, 0.98] as [number, number],
+    ceiling: [1.0, 1.22] as [number, number],
+    /** Extra ceiling per point of negotiation above the base skill. */
+    ceilingPerNegotiation: 0.0025,
+    patience: [1, 3] as [number, number],
+    /** Negotiation points that give one more round of patience. */
+    negotiationPerRound: 40,
+    /** Share of the gap to its ceiling a club concedes when it answers a request. */
+    concession: 0.5,
+    /** Clubs found by a search: base plus network × factor. */
+    searchBase: 1,
+    searchPerNetwork: 0.03,
+    /** Weekly chance that a club comes forward by itself for a client (window open or free agent). */
+    spontaneous: 0.05,
+    /** Weekly chance that his club proposes a renewal in the last season of the contract, from this week. */
+    renewalFromWeek: 20,
+    renewalChance: 0.12,
+    /** Weight of clubs of the agent's zone and country when clubs answer. */
+    sameZone: 3,
+    sameCountry: 2,
+    /** Young players are judged partly on their potential. */
+    potentialWeight: 0.35,
+    potentialMaxAge: 21,
+  },
+  /** Weeks a client stays put after joining a club. */
+  settleWeeks: 40,
+  /** Agent's share of a transfer fee, paid by the buying club. */
+  transferFeeShare: 0.02,
+  /** Reputation gained by signing a contract: scales with the club's reputation, less when the club is beneath the agent. */
+  reputationGain: { base: 0.5, perClubPoint: 0.011, reach: 20, minFactor: 0.1, maxFactor: 1.3, country: 1.5 },
+
+  // --- Scouting estimates -----------------------------------------------------
+  /** Half-width of the estimated range (current level, potential, single attribute) with scouting 0 and 100. */
+  estimate: { ovr: [9, 2] as [number, number], potential: [15, 4] as [number, number], attribute: [12, 3] as [number, number] },
+
+  /** Weeks of cash history and messages kept. */
+  historyWeeks: 260,
+  messagesKept: 200,
+};
+
+/** Saves: seasons of detailed statistics kept for players the user does not follow. */
+export const PRUNING = { statSeasons: 2, moves: 12, snapshots: 12 };

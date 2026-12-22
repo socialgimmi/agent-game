@@ -1,4 +1,7 @@
-import { makeSponsorOffers, startSeasonFinances } from '../finance/finance';
+import { agentName, createAgent, DEFAULT_AGENT, type NewAgentOptions } from '../agent/agent';
+import { assignOtherAgents } from '../agent/recruit';
+import { CALENDAR } from '../config';
+import { makeSponsor, startSeasonFinances } from '../finance/finance';
 import { coachTactics, ensureCoaches } from '../coach/coach';
 import { scheduleCups } from '../cup/cup';
 import { competitionIdOf, dayOfRound, GROUP_LABELS, LEAGUES, type LeagueDef } from '../leagues/leagues';
@@ -10,14 +13,16 @@ import type { GameState, Player, Team } from '../types';
 import { teamPlayers } from './roster';
 import { buildFixtures, roundRobin } from './schedule';
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 1;
 
 export interface NewGameOptions {
   /** Only these leagues (default: all). Used by tests and quick games. */
   leagues?: readonly string[];
   seed: string;
-  managerName: string;
-  userTeamId: number;
+  /** The agent's creation choices (default: a generic one, for tests). */
+  agent?: NewAgentOptions;
+  /** 'summer' (default): the career starts with the summer market; 'season': on the first matchday. */
+  start?: 'summer' | 'season';
   saveId: string;
   saveName?: string;
   /** Timestamp (passed in so the engine stays free of clocks). */
@@ -81,18 +86,16 @@ export function scheduleSeason(state: GameState, season: number): void {
 /** Builds a complete new game. The world depends only on the seed. */
 export function createGame(opts: NewGameOptions): GameState {
   const world = generateWorld(opts.seed, opts.leagues);
-  if (!world.teams.some((t) => t.id === opts.userTeamId)) throw new Error(`Unknown team ${opts.userTeamId}`);
-  const userTeam = world.teams[opts.userTeamId];
+  const agent = createAgent(opts.agent ?? DEFAULT_AGENT, world.season);
   const state: GameState = {
     meta: {
       version: SAVE_VERSION,
       saveId: opts.saveId,
-      saveName: opts.saveName ?? `${opts.managerName} - ${userTeam.name}`,
-      managerName: opts.managerName,
-      userTeamId: opts.userTeamId,
+      saveName: opts.saveName ?? agentName(agent),
       seed: opts.seed,
       season: world.season,
-      phase: 'regular',
+      phase: 'offseason',
+      week: 1,
       marketDay: 0,
       createdAt: opts.now,
       updatedAt: opts.now,
@@ -107,8 +110,7 @@ export function createGame(opts: NewGameOptions): GameState {
     history: [],
     transfers: [],
     news: [],
-    offers: [],
-    nextOfferId: 1,
+    agent,
     shortlist: [],
     europe: [],
     intl: emptyIntl(),
@@ -116,7 +118,6 @@ export function createGame(opts: NewGameOptions): GameState {
     nextCoachId: 1,
     cups: [],
     reviews: [],
-    celebrations: [],
   };
   // Every club has a coach, who picks formation and lineup; the team knows his favourite formation.
   ensureCoaches(state, Rng.fromSeed(`${opts.seed}:allenatori`));
@@ -126,10 +127,15 @@ export function createGame(opts: NewGameOptions): GameState {
     team.tactics = coachTactics(state, team, squadOf(state, team.id));
     team.familiarity = { ...team.familiarity, [team.tactics.formation]: 100 };
   }
-  scheduleSeason(state, world.season);
-  // First season: every club already has a sponsor and has sold its season tickets.
+  // Every club already has a sponsor.
   const frng = Rng.fromSeed(`${opts.seed}:finanze:${world.season}`);
-  for (const t of state.teams) t.finances.sponsorOffers = makeSponsorOffers(state, t, frng);
-  startSeasonFinances(state);
+  for (const t of state.teams) t.finances.sponsor = makeSponsor(state, t, frng);
+  assignOtherAgents(state, Rng.fromSeed(`${opts.seed}:procuratori`));
+  if (opts.start === 'season') {
+    state.meta.phase = 'regular';
+    state.meta.week = CALENDAR.summerWeeks + 1;
+    scheduleSeason(state, world.season);
+    startSeasonFinances(state);
+  }
   return state;
 }

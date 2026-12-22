@@ -282,11 +282,11 @@ function familiarityFactor(team: Team, formation: FormationId): number {
  * The coach's choice for the next match: formation (his favourites, the
  * squad's strengths, what the team knows), starting XI, bench and style.
  */
-export function coachTactics(state: Pick<GameState, 'coaches' | 'teams'>, team: Team, squad: Player[]): Tactics {
+export function coachTactics(state: Pick<GameState, 'coaches' | 'teams'>, team: Team, squad: Player[], formations: readonly FormationId[] = FORMATION_IDS): Tactics {
   const coach = teamCoach(state, team.id);
   const prev = team.tactics?.lineup ?? [];
   const previous = new Set(prev.filter((id): id is number => id !== null));
-  const choice = bestLineup(squad, FORMATION_IDS, previous, (f, score) => score * familiarityFactor(team, f) + formationPreference(coach, f));
+  const choice = bestLineup(squad, formations, previous, (f, score) => score * familiarityFactor(team, f) + formationPreference(coach, f));
   const starters = choice.lineup.map((id) => squad.find((p) => p.id === id)).filter((p): p is Player => p !== undefined);
   return {
     formation: choice.formation,

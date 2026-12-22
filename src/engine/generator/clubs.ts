@@ -1,4 +1,5 @@
 import type { CrestPattern } from '../types';
+import { LOWER_CLUB_DATA } from './lowerClubs';
 
 /**
  * Clubs of every league, strongest first. Names evoke the real clubs through
@@ -11,6 +12,7 @@ import type { CrestPattern } from '../types';
 export type ClubRow = [string, string, string, string, CrestPattern, ('N' | 'C' | 'S')?];
 
 export const CLUB_DATA: Record<string, ClubRow[]> = {
+  ...LOWER_CLUB_DATA,
   it1: [
     ['Milano Atletico', 'MIA', '#0b3d91', '#111111', 'stripes', 'N'],
     ['Napoli Sport', 'NAP', '#1e88e5', '#ffffff', 'plain', 'S'],

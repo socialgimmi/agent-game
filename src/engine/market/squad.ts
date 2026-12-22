@@ -5,6 +5,7 @@
  */
 
 import { GENERATION, TRANSFERS } from '../config';
+import { isClient } from '../agent/agent';
 import { generatePlayer } from '../generator/player';
 import { leagueContext } from '../generator/world';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
@@ -53,7 +54,7 @@ export function addPlayerForRole(state: GameState, teamId: number, role: Role, r
     state.transfers.filter((t) => t.season === state.meta.season && t.fromTeamId === teamId && t.toTeamId === null).map((t) => t.playerId),
   );
   const pool = Object.values(state.players)
-    .filter((p) => !p.retired && p.teamId === null && p.role === role && ageOf(p, state.meta.season) <= 34 && !leftNow.has(p.id))
+    .filter((p) => !p.retired && p.teamId === null && !isClient(p) && p.role === role && ageOf(p, state.meta.season) <= 34 && !leftNow.has(p.id))
     .sort((a, b) => fitScore(b) - fitScore(a));
   const affordable = pool.find((p) => canAfford(state, teamId, 0, joiningSalary(state, p, teamId), 0, 5).ok) ?? pool[pool.length - 1];
   if (affordable) {
@@ -79,10 +80,9 @@ export function addPlayerForRole(state: GameState, teamId: number, role: Role, r
 /**
  * After a CPU club loses a player (sale or loan), it restores its depth: role
  * minimums first, then the squad size, up to TRANSFERS.cpuRefillTo players.
- * The user's club is never touched.
  */
 export function replenishSquad(state: GameState, teamId: number | null): number {
-  if (teamId === null || teamId === state.meta.userTeamId) return 0;
+  if (teamId === null) return 0;
   const rng = Rng.fromSeed(`${state.meta.seed}:rinforzo:${state.meta.season}:${state.meta.marketDay}:${teamId}:${state.nextPlayerId}`);
   let added = 0;
   for (const role of ROLES) {

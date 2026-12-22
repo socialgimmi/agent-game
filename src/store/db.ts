@@ -5,11 +5,12 @@ import type { GameState } from '../engine/types';
 export interface SaveSummary {
   saveId: string;
   saveName: string;
-  managerName: string;
-  teamName: string;
+  agentName: string;
+  /** Id of the career level (AGENT.levels). */
+  level: string;
+  clients: number;
   season: number;
-  /** Next round to play, or null if the season is over. */
-  nextRound: number | null;
+  week: number;
   updatedAt: number;
   /** Revision of the stored game (see GameMeta.revision). */
   revision?: number;
@@ -20,7 +21,9 @@ interface CalcioDB extends DBSchema {
   index: { key: string; value: SaveSummary };
 }
 
-const DB_NAME = 'calcio-gm';
+/** The old club-management game used "calcio-gm": its saves cannot be opened here and are left alone. */
+const DB_NAME = 'calcio-agent';
+const OLD_DB_NAME = 'calcio-gm';
 const DB_VERSION = 1;
 let dbPromise: Promise<IDBPDatabase<CalcioDB>> | null = null;
 
@@ -55,4 +58,19 @@ export async function writeGame(game: GameState, summary: SaveSummary): Promise<
 export async function removeGame(saveId: string): Promise<void> {
   const tx = (await db()).transaction(['games', 'index'], 'readwrite');
   await Promise.all([tx.objectStore('games').delete(saveId), tx.objectStore('index').delete(saveId), tx.done]);
+}
+
+/** Number of saves of the old club-management game in this browser (they are not touched). */
+export async function countOldSaves(): Promise<number> {
+  try {
+    // Without `databases()` we cannot tell whether it exists without creating it.
+    const known = await indexedDB.databases?.();
+    if (!known?.some((d) => d.name === OLD_DB_NAME)) return 0;
+    const old = await openDB(OLD_DB_NAME);
+    const n = old.objectStoreNames.contains('index') ? await old.count('index') : 0;
+    old.close();
+    return n;
+  } catch {
+    return 0;
+  }
 }

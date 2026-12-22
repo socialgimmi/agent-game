@@ -1,12 +1,14 @@
-import { ArrowLeftRight, Banknote, ClipboardList, FileSignature, Handshake, Info, Sprout, TrendingUp, Trophy, UserMinus } from 'lucide-react';
+import { ArrowLeftRight, ClipboardList, FileSignature, Info, Sprout, TrendingUp, Trophy, UserMinus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { NewsKind } from '../../engine/types';
+import { isClient } from '../../engine/agent/agent';
+import type { NewsItem, NewsKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { Crest } from '../components/Crest';
 import { Face } from '../components/Face';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
 import { seasonLabel } from '../format';
+import { competitionName, competitionOptions } from '../leagues';
 
 const ICON: Record<NewsKind, ReactNode> = {
   award: <Trophy size={16} />,
@@ -16,23 +18,22 @@ const ICON: Record<NewsKind, ReactNode> = {
   youth: <Sprout size={16} />,
   progression: <TrendingUp size={16} />,
   info: <Info size={16} />,
-  finance: <Banknote size={16} />,
-  offer: <Handshake size={16} />,
   coach: <ClipboardList size={16} />,
 };
 
 export function NewsPage() {
   const game = useGame();
-  const userId = game.meta.userTeamId;
+  const mine = (n: NewsItem) => n.playerIds?.some((id) => game.players[id] && isClient(game.players[id])) ?? false;
   const seasons = [...new Set(game.news.map((n) => n.season))].sort((a, b) => b - a);
   const [season, setSeason] = useState(seasons[0] ?? game.meta.season);
   const [mineOnly, setMineOnly] = useState(false);
-  const last = game.history.at(-1);
-  const items = game.news.filter((n) => n.season === season && (!mineOnly || n.teamIds?.includes(userId) || n.kind === 'award')).reverse();
+  const topComp = competitionOptions(game).find((o) => o.league.country === game.agent.country)?.id;
+  const last = [...game.history].reverse().find((h) => h.competitionId === topComp);
+  const items = game.news.filter((n) => n.season === season && (!mineOnly || mine(n))).reverse();
 
   return (
     <>
-      <PageHead eyebrow="Club" title="Notizie">
+      <PageHead eyebrow="Mondo" title="Notizie">
         <div className="toolbar" style={{ margin: 0 }}>
           <select value={season} onChange={(e) => setSeason(Number(e.target.value))} aria-label="Stagione">
             {(seasons.length ? seasons : [game.meta.season]).map((s) => (
@@ -42,7 +43,7 @@ export function NewsPage() {
             ))}
           </select>
           <label className="row small">
-            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Solo la mia squadra
+            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Solo i miei assistiti
           </label>
         </div>
       </PageHead>
@@ -51,10 +52,9 @@ export function NewsPage() {
           <Crest team={game.teams[last.awards.championId]} size={80} stars={1} />
           <div>
             <div className="tiny" style={{ letterSpacing: '0.12em', textTransform: 'uppercase', opacity: 0.8, fontWeight: 700 }}>
-              Campione {seasonLabel(last.season)}
+              Campione {competitionName(last.competitionId)} {seasonLabel(last.season)}
             </div>
             <h1>{game.teams[last.awards.championId].name}</h1>
-            <div className="hero-sub">La tua squadra: {last.table.findIndex((r) => r.teamId === last.userTeamId) + 1}° posto</div>
           </div>
           <div className="hero-stats">
             {last.awards.topScorer && (
@@ -92,7 +92,7 @@ export function NewsPage() {
               const p = n.playerIds?.[0] !== undefined ? game.players[n.playerIds[0]] : undefined;
               const team = n.teamIds?.[0] !== undefined ? game.teams[n.teamIds[0]] : undefined;
               return (
-                <li key={i} className={n.teamIds?.includes(userId) ? 'mine' : undefined}>
+                <li key={i} className={mine(n) ? 'mine' : undefined}>
                   <span className="n-icon">{ICON[n.kind]}</span>
                   {p ? <Face player={p} season={game.meta.season} colors={p.teamId !== null ? game.teams[p.teamId].colors : undefined} size={30} /> : team ? <Crest team={team} size={22} /> : null}
                   <span style={{ flex: 1 }}>{n.text}</span>

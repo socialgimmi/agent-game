@@ -3,20 +3,17 @@ import { autoTactics } from '../engine/ai/lineup';
 import { FINANCE } from '../engine/config';
 import {
   attendance,
-  chooseSponsor,
   loanCapacity,
-  repayLoan,
   seasonTicketDemand,
   takeLoan,
   upgradeTraining,
 } from '../engine/finance/finance';
 import { generateSquad } from '../engine/generator/world';
-import { createGame, squadOf } from '../engine/league/game';
+import { squadOf } from '../engine/league/game';
 import { playDay, playToEnd } from '../engine/league/round';
 import { computeStandings } from '../engine/league/standings';
 import { leagueEcon, wageFactor } from '../engine/leagues/economy';
 import { dayOfRound, LEAGUE_BY_ID, leagueRounds, SEASON_DAYS, zonesOf } from '../engine/leagues/leagues';
-import { offerRenewal, renewalAsk } from '../engine/market/contracts';
 import { joiningSalary } from '../engine/market/transfers';
 import { sideFromTactics } from '../engine/match/prepare';
 import { quickSimulateMatch } from '../engine/match/quick';
@@ -25,12 +22,9 @@ import { playerOvr } from '../engine/ratings';
 import { Rng } from '../engine/rng';
 import { finishSeason, startSeason } from '../engine/season/offseason';
 import type { GameState, StandingRow } from '../engine/types';
+import { takeClient, testGame } from './helpers';
 
-const game = (seed: string, leagues: string[]) => {
-  const g = createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues });
-  g.teams[0].tactics.autoLineup = true;
-  return g;
-};
+const game = testGame;
 
 function finalTables(g: GameState): Map<string, StandingRow[]> {
   const m = new Map<string, StandingRow[]>();
@@ -113,6 +107,22 @@ describe('promotion and relegation', () => {
     expect(g.teams[rec.winnerId].leagueId).toBe('en1');
   }, 30_000);
 
+  it('minor leagues: Serie D and Eccellenza swap clubs with the division above, groups stay full', () => {
+    const g = game('dilettanti', ['it3', 'it4', 'it5']);
+    const size = (id: string, group: string) => g.teams.filter((t) => t.leagueId === id && t.group === group).length;
+    const before = new Map(g.teams.map((t) => [`${t.leagueId}-${t.group}`, size(t.leagueId, t.group!)]));
+    playToEnd(g);
+    const tables = finalTables(g);
+    finishSeason(g);
+    // Every group winner goes up one division.
+    for (const [id, table] of tables) {
+      if (id.startsWith('it4-')) expect(g.teams[table[0].teamId].leagueId, id).toBe('it3');
+      if (id.startsWith('it5-')) expect(g.teams[table[0].teamId].leagueId, id).toBe('it4');
+      if (id.startsWith('it4-')) expect(g.teams[table.at(-1)!.teamId].leagueId, id).toBe('it5');
+    }
+    for (const [key, n] of before) expect(size(...(key.split('-') as [string, string])), key).toBe(n);
+  }, 60_000);
+
   it('colours the table zones from the rules', () => {
     const z = zonesOf('it2');
     expect(z(1, 20)).toBe('promotion');
@@ -152,13 +162,16 @@ describe('quick simulation', () => {
     expect(Math.abs(full.home - quick.home)).toBeLessThan(0.05);
   });
 
-  it('keeps detailed reports only for the user league', () => {
+  it('keeps detailed reports only for the clubs of the clients', () => {
     const g = game('resoconti', ['it1', 'it2']);
+    const club = g.teams.find((t) => t.leagueId === 'it2')!.id;
+    takeClient(g, squadOf(g, club)[0]);
     playDay(g);
     const ids = Object.keys(g.results).map(Number);
-    expect(ids.length).toBeGreaterThan(0);
-    for (const id of ids) expect(g.fixtures.find((f) => f.id === id)!.competitionId).toBe('it1');
-    expect(g.fixtures.filter((f) => f.competitionId === 'it2' && f.result !== null).length).toBeGreaterThan(0);
+    expect(ids).toHaveLength(1);
+    const own = g.fixtures.find((f) => f.id === ids[0])!;
+    expect([own.homeId, own.awayId]).toContain(club);
+    expect(g.fixtures.filter((f) => f.competitionId === 'it1' && f.result !== null)).toHaveLength(10);
   });
 });
 
@@ -188,23 +201,18 @@ describe('league economies', () => {
     playDay(g);
     expect(f.bankLoan!.remaining).toBeLessThan(remaining);
     expect(f.ledger.interest).toBeGreaterThan(0);
-    f.cash += 1e9;
-    expect(repayLoan(g, 0).ok).toBe(true);
-    expect(f.bankLoan).toBeNull();
     // Training centre.
     const level = f.trainingLevel;
     if (level < 5) {
       expect(upgradeTraining(g, 0).ok).toBe(true);
       expect(f.trainingLevel).toBe(level + 1);
     }
-    // Next season: sponsor offers, season tickets sold at the start.
+    // Next season: a sponsor, and season tickets sold at the start.
     playToEnd(g);
     finishSeason(g);
-    expect(f.sponsorOffers.length).toBe(FINANCE.sponsorOffers);
-    expect(chooseSponsor(g, 0, 1).ok).toBe(true);
-    expect(f.sponsor).not.toBeNull();
     const demand = seasonTicketDemand(t);
     startSeason(g);
+    expect(f.sponsor).not.toBeNull();
     expect(f.seasonTicketHolders).toBeGreaterThan(0);
     expect(f.seasonTicketHolders).toBeLessThanOrEqual(f.stadiumCapacity * FINANCE.seasonTicketMaxShare);
     expect(Math.abs(f.seasonTicketHolders - demand)).toBeLessThan(demand * 0.5 + 10);
@@ -212,15 +220,4 @@ describe('league economies', () => {
     expect(attendance(t)).toBeGreaterThanOrEqual(f.seasonTicketHolders * 0.99);
   }, 60_000);
 
-  it('players walk away from renewal talks after too many lowball offers', () => {
-    const g = game('rinnovi', ['it1']);
-    const p = squadOf(g, 0)[2];
-    p.contract.expiresSeason = g.meta.season;
-    g.teams[0].finances.wageBudget = 1e9;
-    const ask = renewalAsk(g, p);
-    let res;
-    for (let i = 0; i < 6; i++) res = offerRenewal(g, p.id, Math.round(ask * 0.3), 2);
-    expect(res).toMatchObject({ ok: false, reason: 'refused' });
-    expect(offerRenewal(g, p.id, ask * 2, 2)).toMatchObject({ ok: false, reason: 'refused' });
-  });
 });
