@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT, DIRECTORS, PEOPLE, TALKS } from '../engine/config';
+import { AGENT, CALENDAR, DIRECTORS, MONEY, PEOPLE, TALKS } from '../engine/config';
+import { weeklyCosts } from '../engine/agent/agency';
 import { mandateOf } from '../engine/agent/agent';
 import { changeDirectors, directorOf, relationOf, remember } from '../engine/agent/directors';
 import { clientOpinion, interestedClubs, loanClubs, loanObstacle, makeLoanOffer, makeOffer, searchLoan, signOffer, squadRoleAt } from '../engine/agent/offers';
@@ -73,10 +74,13 @@ describe('the package', () => {
     // Sold by that club, even after the mandate: the agent gets his share, once.
     transferPlayer(g, p, g.teams.find((t) => t.id !== club.id)!.id, 200_000);
     const before = g.agent.cash;
+    // Looking after the client costs a part of his commission.
+    const weekly = AGENT.livingPerWeek + Math.round((20_000 * c * MONEY.assistance) / CALENDAR.weeksPerYear);
+    expect(weeklyCosts(g.agent).total).toBe(weekly);
     agentWeek(g);
-    expect(g.agent.cash).toBe(before + 10_000 - AGENT.livingPerWeek);
+    expect(g.agent.cash).toBe(before + 10_000 - weekly);
     agentWeek(g);
-    expect(g.agent.cash).toBe(before + 10_000 - 2 * AGENT.livingPerWeek);
+    expect(g.agent.cash).toBe(before + 10_000 - 2 * weekly);
   });
 
   it('pays the appearance bonus only with enough matches', () => {

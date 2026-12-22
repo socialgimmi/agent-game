@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT, CALENDAR, EXAM, GOALS, LICENCES, MONEY, OFFICES, SCOUTING, SKILLS, STAFF } from '../engine/config';
-import { agentLevel, book, clientCapacity, levelIn, practise, practiceNeeded, seasonAccounts, skillOf, worksIn } from '../engine/agent/agent';
+import { agentLevel, book, clientCapacity, levelIn, practise, practiceNeeded, seasonAccounts, skillOf, worksIn, gainReputation } from '../engine/agent/agent';
 import { assignScout, checkBankruptcy, courseCost, dismiss, examChance, hire, hireObstacle, moveOffice, payWeek, repayBankLoan, staffCandidates, staffWeek, takeBankLoan, takeCourse, takeExam, taxesFor, weeklyCosts, yearlyDuties } from '../engine/agent/agency';
 import { estimateAttribute, estimatePlayer } from '../engine/agent/estimate';
 import { checkGoals, goalValue, setSeasonGoals } from '../engine/agent/goals';
@@ -312,7 +312,10 @@ describe('goals', () => {
     checkGoals(g);
     checkGoals(g);
     expect(g.agent.goals[0].done).toBe(true);
-    expect(g.agent.reputation).toBeCloseTo(rep + GOALS.seasonReward);
+    const once = world('obiettivi');
+    once.agent.reputation = rep;
+    gainReputation(once, GOALS.seasonReward, 'it');
+    expect(g.agent.reputation).toBeCloseTo(once.agent.reputation);
   });
 
   it('career milestones stay reached', () => {

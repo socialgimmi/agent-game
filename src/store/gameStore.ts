@@ -5,7 +5,7 @@ import { advanceWeek, type WeekReport } from '../engine/agent/week';
 import { CALENDAR } from '../engine/config';
 import { isWindowOpen } from '../engine/market/window';
 import { randomSeed } from '../engine/rng';
-import { migrate, parseSave, serializeSave } from '../engine/save';
+import { migrate, packSave, parseSave } from '../engine/save';
 import type { GameState } from '../engine/types';
 import { listSaves, readGame, readSummary, removeGame, writeGame, type SaveSummary } from './db';
 
@@ -115,9 +115,9 @@ interface GameStore {
   mutate<T>(fn: (game: GameState) => T): Promise<T>;
   /** Stores a copy of the current game in a new slot (the current one stays open). */
   saveCopy(name: string): Promise<void>;
-  /** JSON text of a save (the current game if no id is given). */
+  /** Compact JSON text of a save (the current game if no id is given). */
   exportSave(saveId?: string): Promise<{ name: string; json: string } | null>;
-  /** Imports a JSON save as a new slot. Throws SaveFormatError on bad files. */
+  /** Imports the text of a save (compact or plain) as a new slot. Throws SaveFormatError on bad files. */
   importSave(json: string): Promise<string>;
   /** Saves the current game (also bumps rev). */
   save(): Promise<void>;
@@ -215,7 +215,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   async exportSave(saveId) {
     const game = saveId ? await readGame(saveId) : get().game;
     if (!game) return null;
-    return { name: game.meta.saveName, json: serializeSave(game) };
+    return { name: game.meta.saveName, json: packSave(game) };
   },
 
   async importSave(json) {

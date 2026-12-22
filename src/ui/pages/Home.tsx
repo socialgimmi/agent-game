@@ -9,7 +9,7 @@ import { AGENT_BACKGROUNDS, type AgentBackground } from '../../engine/types';
 import { countOldSaves } from '../../store/db';
 import { useGameStore } from '../../store/gameStore';
 import { Card } from '../components/Page';
-import { downloadText, saveFileName } from '../download';
+import { downloadSave, readSaveFile } from '../download';
 import { BACKGROUND_LABEL, euro, LEVEL_LABEL, seasonLabel } from '../format';
 import { navigate } from '../router';
 import { useTheme } from '../theme';
@@ -52,12 +52,12 @@ export function Home() {
   };
   const doExport = async (saveId: string) => {
     const out = await exportSave(saveId);
-    if (out) downloadText(saveFileName(out.name), out.json);
+    if (out) await downloadSave(out.name, out.json);
   };
   const doImport = async (file: File | undefined) => {
     if (!file) return;
     try {
-      await importSave(await file.text());
+      await importSave(await readSaveFile(file));
       setImportMsg(`Importato "${file.name}".`);
     } catch (e) {
       setImportMsg(`Importazione non riuscita: ${(e as Error).message}`);
@@ -99,10 +99,10 @@ export function Home() {
           title="Partite salvate"
           action={
             <label className="row" style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>
-              <Upload size={15} /> Importa JSON
+              <Upload size={15} /> Importa
               <input
                 type="file"
-                accept="application/json,.json"
+                accept="application/json,application/gzip,.json,.gz"
                 data-testid="import"
                 style={{ display: 'none' }}
                 onChange={(e) => {
@@ -142,7 +142,7 @@ export function Home() {
                           >
                             <Play size={13} /> Carica
                           </button>
-                          <button className="btn-sm" onClick={() => void doExport(s.saveId)} title="Esporta JSON">
+                          <button className="btn-sm" onClick={() => void doExport(s.saveId)} title="Esporta in un file">
                             <Download size={13} /> Esporta
                           </button>
                           <button

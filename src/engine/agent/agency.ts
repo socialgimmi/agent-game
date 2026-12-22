@@ -1,6 +1,6 @@
 /** The agency as a business: courses, licence, office, staff, taxes, loans, bankruptcy. MUTATES the state. */
 
-import { AGENT, EXAM, LICENCES, MONEY, OFFICES, SKILLS, STAFF } from '../config';
+import { AGENT, CALENDAR, EXAM, LICENCES, MONEY, OFFICES, SKILLS, STAFF } from '../config';
 import { generateName, REGION_BY_ID } from '../generator/regions';
 import { Rng } from '../rng';
 import type { AgentSkillKey, AgentState, GameState, StaffMember, StaffRole } from '../types';
@@ -164,10 +164,16 @@ export function staffSkill(a: Pick<AgentState, 'staff'>, role: StaffRole): numbe
   return a.staff.find((s) => s.role === role)?.skill ?? 0;
 }
 
-/** Fixed costs of a week. */
-export function weeklyCosts(a: AgentState): { living: number; office: number; staff: number; loan: number; total: number } {
-  const c = { living: AGENT.livingPerWeek, office: OFFICES[a.office].rent as number, staff: a.staff.reduce((n, s) => n + s.salary, 0), loan: a.loan ? Math.min(a.loan.left, a.loan.weekly) : 0 };
-  return { ...c, total: c.living + c.office + c.staff + c.loan };
+/** Weekly cost of looking after the clients whose contracts the agent has negotiated. */
+function assistance(a: AgentState): number {
+  const yearly = a.deals.reduce((n, d) => n + (a.mandates.some((m) => m.playerId === d.playerId) ? d.salary * d.commission : 0), 0);
+  return Math.round((yearly * MONEY.assistance) / CALENDAR.weeksPerYear);
+}
+
+/** Regular costs of a week. */
+export function weeklyCosts(a: AgentState): { living: number; support: number; office: number; staff: number; loan: number; total: number } {
+  const c = { living: AGENT.livingPerWeek, support: assistance(a), office: OFFICES[a.office].rent as number, staff: a.staff.reduce((n, s) => n + s.salary, 0), loan: a.loan ? Math.min(a.loan.left, a.loan.weekly) : 0 };
+  return { ...c, total: c.living + c.support + c.office + c.staff + c.loan };
 }
 
 /** What the fitness coach and the mental coach do for the clients. */
@@ -235,11 +241,12 @@ export function repayBankLoan(state: GameState): Outcome {
   return { ok: true, message: 'Prestito estinto.' };
 }
 
-/** Weekly payments: living, rent, wages, bank. */
+/** Weekly payments: living, assistance, rent, wages, bank. */
 export function payWeek(state: GameState): void {
   const a = state.agent;
   const c = weeklyCosts(a);
   book(state, 'living', -c.living, 'Spese quotidiane');
+  book(state, 'support', -c.support, 'Assistenza agli assistiti');
   book(state, 'office', -c.office, 'Affitto della sede');
   book(state, 'staff', -c.staff, 'Stipendi dei collaboratori');
   if (a.loan) {

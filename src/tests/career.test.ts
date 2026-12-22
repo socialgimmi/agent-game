@@ -3,6 +3,7 @@ import { AGENT, CALENDAR, LICENCES, MONEY, PRUNING } from '../engine/config';
 import { clientCapacity, clientsOf } from '../engine/agent/agent';
 import { clientOpinion, pendingOffers, refuseOffer, renewalObstacle, askRenewal, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
 import { approachObstacle, approachPlayer, isMinor, isWithinReach, renewMandate } from '../engine/agent/recruit';
+import { hasOtherAgent, otherMandateEnding } from '../engine/agent/rivals';
 import { advanceWeek } from '../engine/agent/week';
 import { squadOf } from '../engine/league/game';
 import { playerOvr } from '../engine/ratings';
@@ -12,7 +13,7 @@ import { testGame } from './helpers';
 
 const TERMS = { commission: AGENT.commissionDefault, years: 2 };
 
-/** A simple, sensible agent. */
+/** A simple, sensible agent: he does not contact players with a running mandate, which is against the rules. */
 function playWeekWell(g: GameState): void {
   const a = g.agent;
   for (const o of pendingOffers(g)) {
@@ -26,7 +27,7 @@ function playWeekWell(g: GameState): void {
   }
   if (a.mandates.length < clientCapacity(a) && a.time > 0) {
     const p = Object.values(g.players)
-      .filter((x) => isWithinReach(g, x) && !isMinor(g, x) && approachObstacle(g, x) === null)
+      .filter((x) => isWithinReach(g, x) && !isMinor(g, x) && approachObstacle(g, x) === null && (!hasOtherAgent(x) || otherMandateEnding(g, x)))
       .sort((x, y) => playerOvr(y) - playerOvr(x))[0];
     if (p) approachPlayer(g, p.id, TERMS);
   }
@@ -36,11 +37,14 @@ describe('two seasons, week by week', () => {
   const LEAGUES = ['it4', 'it5'];
   let g: GameState;
   let idle: GameState;
+  const IDLE_CASH = 8_000;
   const weeks: [number, number][] = [];
   let ends = 0;
   beforeAll(() => {
     g = testGame('carriera', LEAGUES, 'summer');
     idle = testGame('carriera', LEAGUES, 'summer');
+    // Little money left, so that two seasons are enough to see the end.
+    idle.agent.cash = IDLE_CASH;
     for (let i = 0; i < 2 * CALENDAR.weeksPerYear; i++) {
       playWeekWell(g);
       weeks.push([g.meta.season, g.meta.week]);
@@ -61,10 +65,11 @@ describe('two seasons, week by week', () => {
   it('rewards work more than waiting', () => {
     expect(g.agent.signed).toBeGreaterThan(3);
     expect(g.agent.cash).toBeGreaterThan(idle.agent.cash);
-    expect(g.agent.reputation).toBeGreaterThan(idle.agent.reputation);
+    expect(g.agent.discipline.points).toBe(0);
+    expect(g.agent.reputation).toBeGreaterThan(idle.agent.reputation + 5);
     expect(g.agent.over).toBeUndefined();
     // Who does nothing runs out of money, then the agency closes and time stops.
-    const start = testGame('carriera', LEAGUES, 'summer').agent.cash - LICENCES[0].fee;
+    const start = IDLE_CASH - LICENCES[0].fee;
     expect(idle.agent.over).toBeDefined();
     expect(idle.agent.redWeeks).toBe(MONEY.redWeeks);
     expect(idle.agent.cash).toBe(start - (Math.floor(start / AGENT.livingPerWeek) + MONEY.redWeeks) * AGENT.livingPerWeek);

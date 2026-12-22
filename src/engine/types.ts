@@ -1077,6 +1077,9 @@ export interface SeasonGoal {
   done: boolean;
 }
 
+/** Steps of the guide of the first weeks. */
+export type TutorialStep = 'assistito' | 'club' | 'offerta' | 'contratto' | 'conti' | 'crescere';
+
 export interface AgentState {
   firstName: string;
   lastName: string;
@@ -1145,6 +1148,8 @@ export interface AgentState {
   sponsorSearches: number[];
   rivals: Rival[];
   discipline: Discipline;
+  /** Guide: explanations already read, and whether the user has hidden it. */
+  tutorial: { read: TutorialStep[]; hidden: boolean };
   /** Contracts signed in the career. */
   signed: number;
   messages: AgentMessage[];

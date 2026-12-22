@@ -971,7 +971,7 @@ export const AGENT = {
   ageMax: 60,
   /** Every background starts from these skills, cash and reputation, plus its own bonuses. */
   baseSkill: 20,
-  baseCash: 9_000,
+  baseCash: 12_000,
   baseReputation: 2,
   backgrounds: {
     exCalciatore: { skills: { scouting: 25, charisma: 10, legal: -10, marketing: -5 }, cash: 0, reputation: 2 },
@@ -1098,11 +1098,13 @@ export const AGENT = {
   /** Loans: how far below the best of his club a player must rank to be let go, or how young; agent's fee as a share of the salary. */
   loan: { minRank: 12, youngAge: 21, feeShare: 0.03 },
   /** Weeks a client stays put after joining a club. */
-  settleWeeks: 40,
+  settleWeeks: 60,
   /** Agent's share of a transfer fee, paid by the buying club. */
   transferFeeShare: 0.02,
   /** Reputation gained by signing a contract: scales with the club's reputation, less when the club is beneath the agent. */
   reputationGain: { base: 0.5, perClubPoint: 0.011, reach: 20, minFactor: 0.1, maxFactor: 1.3, country: 1.5, loanFactor: 0.4 },
+  /** The better known the agent, the less each success adds: gains × scale × (1 − reputation / full). */
+  reputationFade: { scale: 0.85, full: 108 },
 
   // --- Scouting estimates -----------------------------------------------------
   /** Half-width of the estimated range (current level, potential, single attribute) with scouting 0 and 100. */
@@ -1112,6 +1114,9 @@ export const AGENT = {
   historyWeeks: 260,
   messagesKept: 200,
 };
+
+/** Guide of the first weeks: players suggested, how many are examined, clubs that must be interested in them, chance they may lose to the most willing one. */
+export const TUTORIAL = { suggestions: 3, candidates: 40, minClubs: 3, chanceGap: 0.15 };
 
 /** Saves: seasons of detailed statistics kept for players the user does not follow. */
 export const PRUNING = { statSeasons: 2, moves: 12, snapshots: 12 };
@@ -1346,8 +1351,8 @@ export const OFFICES = [
 
 export const STAFF = {
   /** Weekly pay: base × e^(growth × skill). */
-  salaryBase: 40,
-  salaryGrowth: 0.045,
+  salaryBase: 30,
+  salaryGrowth: 0.055,
   /** Weeks of pay owed to whoever is dismissed. */
   severanceWeeks: 4,
   /** New candidates every these weeks, how many per role, and how good (grows with the agent's reputation). */
@@ -1386,6 +1391,8 @@ export const FOREIGN_REPUTATION = 0.6;
 
 /** Money: taxes on the season's profit, bank loans, bankruptcy. */
 export const MONEY = {
+  /** Looking after the clients (lawyers, trips, doctors): share of the yearly commissions of the running contracts, spread over the weeks. */
+  assistance: 0.2,
   taxBrackets: [
     { upTo: 15_000, rate: 0.15 },
     { upTo: 50_000, rate: 0.25 },

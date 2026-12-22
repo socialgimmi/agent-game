@@ -76,6 +76,7 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     signed: 0,
     ...freshAgency(),
     ...freshMarket(),
+    tutorial: { read: [], hidden: false },
     messages: [],
     ledger: [],
     cashHistory: [{ season, week: 1, cash: start.cash }],
@@ -192,8 +193,12 @@ export function changeTrust(m: Mandate, delta: number): void {
 
 export function gainReputation(state: GameState, amount: number, country: string): void {
   const a = state.agent;
-  a.reputation = clamp(a.reputation + amount, 0, 100);
-  a.countryReputation[country] = clamp((a.countryReputation[country] ?? 0) + amount * AGENT.reputationGain.country, 0, 100);
+  const F = AGENT.reputationFade;
+  // Losses are felt in full.
+  const fade = (from: number) => (amount > 0 ? F.scale * Math.max(0, 1 - from / F.full) : 1);
+  const known = a.countryReputation[country] ?? 0;
+  a.countryReputation[country] = clamp(known + amount * AGENT.reputationGain.country * fade(known), 0, 100);
+  a.reputation = clamp(a.reputation + amount * fade(a.reputation), 0, 100);
 }
 
 /** Records money coming in (positive) or going out (negative). */

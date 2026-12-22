@@ -33,18 +33,19 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { agentLevel, agentName } from '../../engine/agent/agent';
 import { pendingOffers } from '../../engine/agent/offers';
 import type { WeekReport } from '../../engine/agent/week';
 import { AGENT, CALENDAR } from '../../engine/config';
 import { windowStatus } from '../../engine/market/window';
 import { useGame, useGameStore } from '../../store/gameStore';
-import { downloadText, saveFileName } from '../download';
+import { downloadSave } from '../download';
 import { LEVEL_LABEL, money, weekLabel } from '../format';
 import { href, navigate, useRoute } from '../router';
 import { useTheme } from '../theme';
 import { AgentAvatar } from './AgentAvatar';
+import { Guide } from './Guide';
 
 interface NavItem {
   path: string;
@@ -62,6 +63,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const route = useRoute();
+  // The start page may have been scrolled down.
+  useEffect(() => {
+    scrollTo(0, 0);
+  }, []);
   const agent = game.agent;
   const { season, week } = game.meta;
   const window = windowStatus(game);
@@ -110,7 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
   };
   const doExport = async () => {
     const out = await exportSave();
-    if (out) downloadText(saveFileName(out.name), out.json);
+    if (out) await downloadSave(out.name, out.json);
   };
   const copy = async () => {
     const name = prompt('Nome della copia del salvataggio:', `${game.meta.saveName} (copia)`);
@@ -170,7 +175,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Copy size={15} /> Salva copia
           </button>
           <button onClick={() => void doExport()}>
-            <Download size={15} /> Esporta JSON
+            <Download size={15} /> Esporta
           </button>
           <button onClick={closeGame}>
             <LogOut size={15} /> Menu principale
@@ -209,7 +214,10 @@ export function Layout({ children }: { children: ReactNode }) {
           </button>
         </header>
         {error && <div className="notice err" style={{ margin: '12px 24px 0' }}>{error}</div>}
-        <main className="content">{children}</main>
+        <main className="content">
+          <Guide />
+          {children}
+        </main>
       </div>
       {busy && (
         <div className="busy" role="status">

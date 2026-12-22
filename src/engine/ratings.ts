@@ -13,7 +13,8 @@ const WEIGHT_LIST = Object.fromEntries(
 /** Overall rating for a set of attributes played in a given position. */
 export function computeOvr(attrs: Attributes, pos: Position): number {
   let sum = 0;
-  for (const [key, w] of WEIGHT_LIST[pos]) sum += attrs[key] * w;
+  const list = WEIGHT_LIST[pos];
+  for (let i = 0; i < list.length; i++) sum += attrs[list[i][0]] * list[i][1];
   return Math.round(sum);
 }
 

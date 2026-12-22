@@ -10,7 +10,7 @@ import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Stat } from '../components/Page';
 import { euro, seasonLabel, weekLabel } from '../format';
 
-const CATEGORY: Record<FinanceCategory, string> = { commission: 'Commissioni sui contratti', transferFee: 'Quote sui trasferimenti', living: 'Spese quotidiane', travel: 'Viaggi', agentFee: 'Compensi dai club', support: 'Aiuti agli assistiti', scouting: 'Scouting', training: 'Corsi', office: 'Sede', staff: 'Collaboratori', licence: 'Licenza', tax: 'Tasse', loan: 'Prestiti della banca', sponsor: 'Quote sugli sponsor', legal: 'Multe e spese legali', indemnity: 'Indennizzi tra procuratori' };
+const CATEGORY: Record<FinanceCategory, string> = { commission: 'Commissioni sui contratti', transferFee: 'Quote sui trasferimenti', living: 'Spese quotidiane', travel: 'Viaggi', agentFee: 'Compensi dai club', support: 'Assistenza agli assistiti', scouting: 'Scouting', training: 'Corsi', office: 'Sede', staff: 'Collaboratori', licence: 'Licenza', tax: 'Tasse', loan: 'Prestiti della banca', sponsor: 'Quote sugli sponsor', legal: 'Multe e spese legali', indemnity: 'Indennizzi tra procuratori' };
 
 function BankCard() {
   const game = useGame();
@@ -98,7 +98,7 @@ export function AccountsPage() {
         <Stat label="Conto" value={euro(agent.cash)} />
         <Stat label={`Entrate ${seasonLabel(shown)}`} value={euro(accounts.income)} />
         <Stat label={`Uscite ${seasonLabel(shown)}`} value={euro(accounts.expenses)} />
-        <Stat label="Spese fisse fino a giugno" value={euro((CALENDAR.weeksPerYear + 1 - week) * costs.total)} delta={`${euro(costs.total)} a settimana`} />
+        <Stat label="Spese regolari fino a giugno" value={euro((CALENDAR.weeksPerYear + 1 - week) * costs.total)} delta={`${euro(costs.total)} a settimana`} />
       </div>
       <div className="grid grid-2">
         <Card title="Tasse e spese fisse">
@@ -107,6 +107,8 @@ export function AccountsPage() {
             <dd data-testid="tax">{euro(tax.tax)}</dd>
             <dt>Spese quotidiane</dt>
             <dd>{euro(costs.living)} a settimana</dd>
+            <dt>Assistenza agli assistiti</dt>
+            <dd>{euro(costs.support)} a settimana</dd>
             <dt>Affitto</dt>
             <dd>{euro(costs.office)} a settimana</dd>
             <dt>Collaboratori</dt>

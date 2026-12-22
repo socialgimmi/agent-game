@@ -45,3 +45,4 @@ export * from './agent/federation';
 export * from './agent/media';
 export * from './agent/rivals';
 export * from './agent/sponsors';
+export * from './agent/tutorial';

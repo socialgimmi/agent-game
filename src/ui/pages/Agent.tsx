@@ -2,8 +2,9 @@ import { Check } from 'lucide-react';
 import { AGENT, SKILLS } from '../../engine/config';
 import { courseCost, courseObstacle, takeCourse } from '../../engine/agent/agency';
 import { agentLevel, agentName, clientCapacity, levelIndex, practiceNeeded, reputationIn } from '../../engine/agent/agent';
+import { setTutorialHidden, tutorialStep } from '../../engine/agent/tutorial';
 import { AGENT_SKILLS, type AgentSkillKey } from '../../engine/types';
-import { useGame } from '../../store/gameStore';
+import { useGame, useGameStore } from '../../store/gameStore';
 import { act } from '../components/act';
 import { AgentAvatar } from '../components/AgentAvatar';
 import { Flag } from '../components/Flag';
@@ -48,6 +49,7 @@ export function SkillBars({ skills, practice }: { skills: Record<AgentSkillKey, 
 
 export function AgentPage() {
   const game = useGame();
+  const { mutate } = useGameStore.getState();
   const a = game.agent;
   const season = game.meta.season;
   const current = levelIndex(a);
@@ -123,6 +125,12 @@ export function AgentPage() {
                 </tbody>
               </table>
             </div>
+          </Card>
+          <Card title="Guida">
+            <p className="muted small">La guida delle prime settimane compare in cima a ogni pagina.</p>
+            <button className="btn-sm" onClick={() => void mutate((g) => setTutorialHidden(g, tutorialStep(g) !== null))} data-testid="guide-toggle">
+              {tutorialStep(game) ? 'Nascondi la guida' : 'Mostra la guida'}
+            </button>
           </Card>
           <Card title="Reputazione per paese">
             <dl className="kv">

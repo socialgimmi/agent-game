@@ -11,7 +11,7 @@ import { clubPayroll, payTransfer } from '../finance/finance';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
 import { playerEcon, teamEcon, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
-import { invalidateRoster } from '../league/roster';
+import { invalidateRoster, rosterMove } from '../league/roster';
 import { ageOf, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import type { GameState, Player, PlayerMove } from '../types';
 
@@ -94,10 +94,10 @@ export function logMove(state: GameState, p: Player, move: PlayerMove): void {
 
 /** Permanent move (with fee and new contract). No checks: callers validate first. */
 export function transferPlayer(state: GameState, p: Player, toTeamId: number | null, fee: number, salary?: number): void {
-  invalidateRoster(state);
   const from = p.teamId;
   payTransfer(state, toTeamId, from, fee);
   p.teamId = toTeamId;
+  rosterMove(state, p, from);
   p.squad = 'senior';
   p.loan = null;
   p.transferListed = false;

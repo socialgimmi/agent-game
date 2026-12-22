@@ -40,6 +40,9 @@ npm run build    # type-check + build di produzione
 
 ## Come si gioca
 
+La **guida** in cima alle pagine accompagna fino al primo assistito e al primo contratto: ogni
+passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal profilo.
+
 1. **Crea il procuratore**: nome, età, nazionalità, città di partenza e passato. Il passato
    (ex calciatore, avvocato, commerciale, giornalista) decide abilità, soldi e reputazione
    iniziali. All'inizio si lavora solo nel paese della propria città.
@@ -68,14 +71,15 @@ npm run build    # type-check + build di produzione
    tratti tu (lo stipendio a rate: alla firma e all'inizio di ogni stagione successiva finché
    durano contratto e mandato), il 2% sul prezzo dei trasferimenti, il compenso pagato dal
    club e le quote sulla rivendita. Se il compenso è troppo alto, il giocatore può scoprirlo.
-   Escono le spese quotidiane, i viaggi e gli aiuti agli assistiti.
+   Escono le spese quotidiane, i viaggi e l'assistenza agli assistiti, che cresce con le
+   commissioni dei contratti in corso.
 6. **Persone**: ogni assistito ha un carattere (che cosa conta per lui, ambizione, legame con
    la squadra, famiglia), un **morale** e una **fiducia** in te. Le **promesse** (squadra,
    minuti, categoria, stipendio) aiutano subito, ma hanno una scadenza. Panchina, infortuni,
    voglia di andarsene, famiglia, problemi personali e scandali aspettano una tua decisione.
    Se la fiducia crolla, revoca il mandato. Puoi far girare **voci** sui giornali, con il
    rischio che il suo club scopra che vengono da te.
-7. **Reputazione**: cresce con i contratti firmati e porta da esordiente a procuratore
+7. **Reputazione**: cresce con i contratti firmati (sempre meno, più sei conosciuto) e porta da esordiente a procuratore
    locale, nazionale, internazionale e super-agente. Ogni livello apre giocatori più forti,
    club più prestigiosi e più assistiti; dal terzo si lavora anche all'estero, dove conta la
    reputazione che ti sei fatto in quel paese. Per salire serve anche la **licenza** giusta
@@ -89,19 +93,19 @@ npm run build    # type-check + build di produzione
    coach, commercialista), ma affitto e stipendi si pagano ogni settimana.
 10. **Tasse, banca, fallimento**: a luglio si pagano le tasse sull'utile. La banca fa un prestito
     alla volta. Dopo 10 settimane di fila in rosso l'agenzia fallisce e la carriera finisce.
-11. **Obiettivi**: tre per stagione e dieci traguardi di carriera, che danno reputazione.
-
+11. **Obiettivi**: tre per stagione e dodici traguardi di carriera, che danno reputazione.
 12. **Sponsor e immagine**: ogni assistito maggiorenne ha popolarità (squadra, livello,
     prestazioni, social, marketing) e condotta. Presentalo alle aziende, tratta la cifra e
     scegli la tua quota. Interviste e social lo fanno conoscere, ma possono creare una crisi;
     con una condotta pessima gli sponsor se ne vanno.
-13. **Rivali**: undici procuratori con nome, stile e clienti veri. Cercano chi si fida poco di te; puoi incontrare il giocatore, abbassare la commissione, denunciare o proporre una
-    tregua. Puoi anche prendere i loro clienti.
+13. **Rivali**: undici procuratori con nome, stile e clienti veri. Cercano chi si fida poco di te;
+    puoi incontrare il giocatore, abbassare la commissione, denunciare o proporre una tregua. Puoi anche prendere i loro clienti.
 14. **Federazione**: contattare chi ha un mandato in corso o non dichiarare un doppio mandato
     dà punti di penalità se vieni scoperto: ammonizione, multa, sospensione, licenza ridotta.
 
 **Salvataggi**: automatico dopo ogni azione; "Salva copia" crea un altro slot, "Esporta"
-scarica un JSON che si reimporta dal menu principale. La stessa partita si può tenere
+scarica un file compresso (JSON gzip) che si reimporta dal menu principale, come i vecchi JSON.
+Nell'archivio il gioco è scritto in forma compatta (`engine/pack.ts`), circa un terzo del JSON. La stessa partita si può tenere
 aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChannel).
 
 ## Stato dei lavori
@@ -115,10 +119,8 @@ aperta in più schede: ogni azione è una transazione (Web Locks + BroadcastChan
       reputazione per paese con effetti, licenza, obiettivi, tasse, prestiti, fallimento
 - [x] **Fase 4**: sponsor, social e stampa, procuratori rivali, conflitti di interesse,
       sanzioni
-- [ ] **Fase 5**: tutorial, bilanciamento su molte carriere, rifinitura
-
-Per ora, quindi: manca un tutorial guidato per le prime settimane e il bilanciamento è stato
-verificato solo su poche carriere.
+- [x] **Fase 5**: guida delle prime settimane, bilanciamento su molte carriere, salvataggi
+      compatti, settimane più veloci
 
 ## Struttura
 
@@ -139,6 +141,7 @@ src/
       federation.ts    punti di penalità, sanzioni, conflitti di interesse
       offers.ts        club interessati, offerte, richieste, parere del giocatore, firma
       estimate.ts      stime di livello, potenziale e attributi
+      tutorial.ts      guida delle prime settimane
       week.ts          avanzamento a settimane e vita settimanale dell'agenzia
       time.ts          settimane e date
     generator/         nazioni e nomi, club (lowerClubs.ts: serie minori), giocatori, mondo
@@ -153,7 +156,8 @@ src/
     training/ youth/   intesa sui moduli; vivai dei club
     market/            finestre, mercato tra club, ricambi delle rose
     season/            fine stagione, pausa estiva, promozioni, riepilogo
-    save.ts            esportazione/importazione JSON
+    save.ts            esportazione, importazione, aggiornamento dei salvataggi
+    pack.ts            forma compatta dei salvataggi
   store/               IndexedDB (db.ts) e stato Zustand con salvataggio automatico
   ui/                  router a hash, componenti, pagine
   tests/               test Vitest (agent.test.ts e career.test.ts: procuratore)
@@ -173,6 +177,19 @@ e persone, `SKILLS`, `SCOUTING`, `OFFICES`, `STAFF`, `LICENCES`, `MONEY` e `GOAL
 `MEDIA`, `SPONSORS`, `RIVALS` e `FEDERATION` per immagine, sponsor, rivali e regole,
 `LEAGUE_NUMBERS` per forza ed economia dei campionati, gli altri blocchi per il mondo. Formato e
 regole di promozione dei campionati sono in `src/engine/leagues/leagues.ts`.
+
+### La carriera
+
+Risultati attesi giocando con cura, da carriere simulate: livello locale nella seconda stagione,
+nazionale verso la quinta, internazionale verso l'ottava. Chi non fa nulla fallisce nella terza
+stagione; chi apre sedi e assume appena ha due soldi rischia molto. Leve principali:
+
+- `AGENT.reputationFade`: quanto rallenta la reputazione. È ciò che regola tutto il resto, perché
+  apre giocatori e club più ricchi;
+- `AGENT.baseCash`: margine per la prima stagione, che di solito chiude in perdita;
+- `AGENT.settleWeeks`: ogni quanto un assistito può cambiare club (e pagare una commissione);
+- `MONEY.assistance`, `STAFF.salaryGrowth`, `OFFICES`: spese che crescono con l'agenzia;
+- `SPONSORS.base` e `growth`: peso degli sponsor.
 
 ### Equilibrio su più stagioni
 

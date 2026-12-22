@@ -5,6 +5,7 @@ import { setSeasonGoals } from './agent/goals';
 import { freshImage } from './agent/media';
 import { createRivals } from './agent/rivals';
 import { freshBond } from './agent/people';
+import { isPacked, pack, unpack } from './pack';
 import { roundMoney } from './ratings';
 import type { GameState } from './types';
 
@@ -48,6 +49,11 @@ function toVersion4(g: GameState): void {
   createRivals(g);
 }
 
+/** Version 5: guide of the first weeks, not needed by a career already started. */
+function toVersion5(g: GameState): void {
+  g.agent.tutorial = { read: [], hidden: g.agent.signed > 0 };
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
@@ -56,6 +62,7 @@ export function migrate(raw: GameState): GameState {
   if (raw.meta.version < 2) toVersion2(raw);
   if (raw.meta.version < 3) toVersion3(raw);
   if (raw.meta.version < 4) toVersion4(raw);
+  if (raw.meta.version < 5) toVersion5(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }
@@ -67,6 +74,13 @@ export function parseSave(json: string): GameState {
     data = JSON.parse(json);
   } catch {
     throw new SaveFormatError('Il file non è un JSON valido.');
+  }
+  if (isPacked(data)) {
+    try {
+      data = unpack(data);
+    } catch {
+      throw new SaveFormatError('Il file è danneggiato.');
+    }
   }
   const g = data as Partial<GameState> | null;
   const ok =
@@ -89,4 +103,14 @@ export function parseSave(json: string): GameState {
 
 export function serializeSave(game: GameState): string {
   return JSON.stringify(game);
+}
+
+/** Compact text of a save, about a third of the plain one: `parseSave` and `unpackSave` read it back. */
+export function packSave(game: GameState): string {
+  return JSON.stringify(pack(game));
+}
+
+/** Reads a save written by `packSave` (no checks: only for the game's own archive). */
+export function unpackSave(text: string): GameState {
+  return unpack(JSON.parse(text)) as GameState;
 }

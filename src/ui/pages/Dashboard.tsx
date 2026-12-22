@@ -1,4 +1,4 @@
-import { ArrowRight, Info } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { AGENT, SCOUTING } from '../../engine/config';
 import { agentLevel, agentName, clientCapacity, clientsOf, levelIndex, mandateOf, reputationLevel, seasonAccounts } from '../../engine/agent/agent';
 import { weeklyCosts } from '../../engine/agent/agency';
@@ -73,15 +73,6 @@ export function Dashboard() {
         </div>
       </div>
 
-      {clients.length === 0 && (
-        <div className="notice" data-testid="first-steps">
-          <Info size={18} />
-          <span>
-            Per iniziare: in <a href={href('/talenti')}>Cerca talenti</a> proponiti a un giocatore <b>senza squadra</b> o <b>in scadenza</b>. Quando firma il mandato, usa <b>Cerca club</b> o <b>Chiedi contratto</b> e avanza di una settimana: guadagni una commissione su ogni contratto che tratti tu.
-          </span>
-        </div>
-      )}
-
       {a.events.length > 0 && (
         <div className="grid grid-2" style={{ marginBottom: 16 }}>
           {a.events.map((e) => (
@@ -121,7 +112,7 @@ export function Dashboard() {
         </Card>
         <Card title="Conti della stagione" action={<a href={href('/finanze')}>Dettagli</a>}>
           <dl className="kv">
-            <dt>Spese fisse a settimana</dt>
+            <dt>Spese regolari a settimana</dt>
             <dd>{euro(weeklyCosts(a).total)}</dd>
             <dt>Entrate</dt>
             <dd>{euro(accounts.income)}</dd>

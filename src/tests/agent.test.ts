@@ -75,8 +75,17 @@ describe('career levels', () => {
       last = { maxOvr: now.maxOvr, clients: clientCapacity(g.agent) };
     }
     expect(seen).toEqual(['esordiente', 'locale', 'nazionale', 'internazionale', 'super']);
-    gainReputation(g, 50, 'it');
+    gainReputation(g, 500, 'it');
     expect(g.agent.reputation).toBe(100);
+    // The same success counts less for those already known; losses are full.
+    g.agent.reputation = 10;
+    gainReputation(g, 1, 'it');
+    const young = g.agent.reputation - 10;
+    g.agent.reputation = 80;
+    gainReputation(g, 1, 'it');
+    expect(g.agent.reputation - 80).toBeLessThan(young / 2);
+    gainReputation(g, -1, 'it');
+    expect(g.agent.reputation).toBeLessThan(80);
   });
 });
 
