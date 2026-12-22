@@ -25,7 +25,7 @@ function playWeekWell(g: GameState): void {
     if (g.meta.week > 25 && renewalObstacle(g, p) === null) askRenewal(g, p.id);
     else if (p.teamId === null && searchObstacle(g, p) === null) searchClubs(g, p.id);
   }
-  if (a.mandates.length < clientCapacity(a) && a.time > 0) {
+  if (a.mandates.length < clientCapacity(a)) {
     const p = Object.values(g.players)
       .filter((x) => isWithinReach(g, x) && !isMinor(g, x) && approachObstacle(g, x) === null && (!hasOtherAgent(x) || otherMandateEnding(g, x)))
       .sort((x, y) => playerOvr(y) - playerOvr(x))[0];
@@ -59,7 +59,7 @@ describe('two seasons, week by week', () => {
     expect(ends).toBe(2);
     expect(g.meta).toMatchObject({ season: first + 2, week: 1, phase: 'offseason' });
     expect(g.reviews).toHaveLength(2);
-    expect(g.agent.time).toBe(AGENT.daysPerWeek);
+    expect(g.agent.done).toEqual({});
   });
 
   it('rewards work more than waiting', () => {

@@ -4,7 +4,7 @@ import { AGENT, SKILLS, SPONSORS } from '../config';
 import { playerSeasonTotals } from '../league/stats';
 import { Rng } from '../rng';
 import type { GameState, Mandate, Player, ClientSponsor, SponsorKind, SponsorOffer } from '../types';
-import { book, changeTrust, levelIndex, mandateOf, practise, sendMessage, skillOf, spendDays } from './agent';
+import { book, changeTrust, levelIndex, mandateOf, practise, sendMessage, skillOf } from './agent';
 import { suspensionObstacle } from './federation';
 import { changeMorale } from './people';
 import { isMinor, type Outcome } from './recruit';
@@ -42,7 +42,6 @@ export function sponsorObstacle(state: GameState, p: Player): string | null {
   if (openKinds(state, p.id).length === 0) return 'Ha già tutti gli sponsor che può avere.';
   const wait = m.sponsorWeek === undefined ? 0 : m.sponsorWeek + S.search.cooldownWeeks - absoluteWeek(state);
   if (wait > 0) return `Le aziende hanno già risposto: riprova tra ${wait} ${wait === 1 ? 'settimana' : 'settimane'}.`;
-  if (state.agent.time < S.search.days) return 'Non hai più tempo questa settimana.';
   return null;
 }
 
@@ -51,7 +50,6 @@ export function searchSponsors(state: GameState, playerId: number): Outcome {
   if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
   const obstacle = sponsorObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
-  spendDays(state, SPONSORS.search.days);
   practise(state, 'marketing', SKILLS.practice.sponsor);
   mandateOf(state, playerId)!.sponsorWeek = absoluteWeek(state);
   state.agent.sponsorSearches.push(playerId);

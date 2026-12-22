@@ -5,15 +5,15 @@ import { appeal, forgivePoints, isDoubleMandate, sanction, suspensionLeft } from
 import { giveInterview, mediaWeek, naturalFame, setSocial } from '../engine/agent/media';
 import { searchObstacle, signOffer } from '../engine/agent/offers';
 import { eventInfo, openEvent, peopleWeek, resolveEvent } from '../engine/agent/people';
-import { approachChance, approachObstacle, approachPlayer, isMinor, isWithinReach, playerCountry } from '../engine/agent/recruit';
-import { hasOtherAgent, hasPact, indemnityFor, leaveChance, otherMandateEnding, proposePact, rivalClients, rivalsWeek } from '../engine/agent/rivals';
+import { approachChance, approachObstacle, approachPlayer, assignOtherAgents, isMinor, isWithinReach, playerCountry } from '../engine/agent/recruit';
+import { closeRivals, hasOtherAgent, hasPact, indemnityFor, leaveChance, otherMandateEnding, pactObstacle, proposePact, rivalById, rivalClients, rivalsNewSeason, rivalsWeek } from '../engine/agent/rivals';
 import { raiseSponsor, searchSponsors, signSponsor, sponsorObstacle, sponsorsNewSeason, sponsorsWeek, sponsorValue } from '../engine/agent/sponsors';
 import { absoluteWeek } from '../engine/agent/time';
 import { squadOf } from '../engine/league/game';
-import { ageOf } from '../engine/ratings';
+import { ageOf, playerOvr } from '../engine/ratings';
 import { Rng } from '../engine/rng';
 import { parseSave, serializeSave } from '../engine/save';
-import { USER_AGENT, type ContractOffer, type GameState, type Player, type SponsorOffer } from '../engine/types';
+import { type ContractOffer, type GameState, OTHER_AGENT, type Player, type SponsorOffer, USER_AGENT } from '../engine/types';
 import { takeClient, testGame } from './helpers';
 
 // Built once, then copied: a new world for every case would be slow.
@@ -43,13 +43,44 @@ describe('rivals', () => {
     expect(new Set(g.agent.rivals.map((r) => r.style)).size).toBe(Object.keys(RIVALS.styles).length);
     expect(new Set(g.agent.rivals.map((r) => r.name)).size).toBe(g.agent.rivals.length);
     const locals = g.agent.rivals.filter((r) => r.country === 'it');
-    expect(locals).toHaveLength(RIVALS.local.count);
     const clients = locals.flatMap((r) => rivalClients(g, r.id).map((p) => ({ r, p })));
     expect(clients.length).toBeGreaterThan(5);
     for (const { r, p } of clients) {
       expect(playerCountry(g, p)).toBe('it');
-      expect(ageOf(p, g.meta.season)).toBeLessThanOrEqual(RIVALS.styles[r.style].maxAge);
+      expect(ageOf(p, g.meta.season)).toBeLessThanOrEqual(RIVALS.styles[r.style].maxAge + RIVALS.hunters.grown);
     }
+  });
+
+  it('are as many as the players need: nobody has an agent without a name', () => {
+    const g = testGame('agenzie', ['it1', 'it2', 'it3', 'it4', 'it5', 'en1', 'en2'], 'summer');
+    const { rivals } = g.agent;
+    const represented = () => Object.values(g.players).filter((p) => !p.retired && hasOtherAgent(p));
+    expect(rivals.length).toBeGreaterThan(40);
+    expect(new Set(rivals.map((r) => r.agency)).size).toBe(rivals.length);
+    expect(new Set(rivals.map((r) => r.id)).size).toBe(rivals.length);
+    for (const p of represented()) expect(rivalById(g, p.agentId)).toBeDefined();
+    // The most famous ones look after the best players.
+    const average = (rs: typeof rivals) => {
+      const ovr = rs.flatMap((r) => rivalClients(g, r.id).map(playerOvr));
+      return ovr.reduce((n, x) => n + x, 0) / ovr.length;
+    };
+    const sorted = [...rivals].sort((x, y) => x.reputation - y.reputation);
+    expect(average(sorted.slice(-10))).toBeGreaterThan(average(sorted.slice(0, 10)) + 12);
+    assignOtherAgents(g, Rng.fromSeed('estate'), AGENT.representedTurnover);
+    rivalsNewSeason(g);
+    for (const p of represented()) expect(rivalById(g, p.agentId)).toBeDefined();
+  });
+
+  it('only the direct competitors look for the user clients: the nearest ones and the hostile ones', () => {
+    const g = testGame('vicini', ['it3', 'it4', 'it5', 'en1'], 'summer');
+    const close = closeRivals(g);
+    expect(close).toHaveLength(RIVALS.close.count);
+    for (const r of close) expect([null, g.agent.country]).toContain(r.country);
+    const enemy = g.agent.rivals.find((r) => !close.includes(r) && r.country === 'en')!;
+    enemy.relation = -60;
+    expect(closeRivals(g)).toContain(enemy);
+    proposePact(g, close[0].id);
+    expect(pactObstacle(g, close[1])).toMatch(/questa settimana/);
   });
 
   it('come for clients who trust the agent little, never during a truce', () => {
@@ -262,7 +293,6 @@ describe('image', () => {
       if (m.conduct > conduct) good++;
       else expect(m.conduct).toBe(conduct + MEDIA.interview.badConduct);
       expect(giveInterview(g, m.playerId, 'elogio').ok).toBe(false);
-      expect(g.agent.time).toBe(AGENT.daysPerWeek - MEDIA.interview.days);
     }
     expect(good).toBeGreaterThan(8);
     expect(good).toBeLessThan(30);
@@ -362,6 +392,29 @@ describe('sponsors', () => {
   }, 30_000);
 });
 
+describe('saves of the fifth version', () => {
+  it('keep the known rivals and get all the others', () => {
+    const g = world('quinta');
+    const raw = JSON.parse(serializeSave(g));
+    raw.meta.version = 5;
+    raw.agent.time = 3;
+    delete raw.agent.done;
+    raw.agent.rivals = raw.agent.rivals.slice(0, 4);
+    for (const r of raw.agent.rivals) delete r.agency;
+    raw.agent.rivals[0].relation = -40;
+    for (const p of Object.values(raw.players) as Player[]) if (p.agentId != null && p.agentId > 4) p.agentId = OTHER_AGENT;
+    const kept = (Object.values(raw.players) as Player[]).filter((p) => p.agentId === 1).map((p) => p.id);
+    const { agent, players } = parseSave(JSON.stringify(raw));
+    expect(agent.rivals[0]).toMatchObject({ id: 1, name: g.agent.rivals[0].name, relation: -40 });
+    expect(agent.rivals.length).toBeGreaterThan(10);
+    expect(agent.rivals.every((r) => r.agency.length > 0)).toBe(true);
+    for (const id of kept) expect(players[id].agentId).toBe(1);
+    expect(Object.values(players).some((p) => p.agentId === OTHER_AGENT)).toBe(false);
+    expect(agent.done).toEqual({});
+    expect(agent).not.toHaveProperty('time');
+  });
+});
+
 describe('saves of the third version', () => {
   it('get rivals, image and discipline', () => {
     const g = world('vecchio');
@@ -373,6 +426,7 @@ describe('saves of the third version', () => {
     for (const k of ['fame', 'conduct', 'social']) delete raw.agent.mandates[0][k];
     const loaded = parseSave(JSON.stringify(raw));
     expect(loaded.agent.rivals.length).toBeGreaterThan(5);
+    expect(loaded.agent.done).toEqual({});
     expect(loaded.agent.mandates[0]).toMatchObject({ conduct: MEDIA.conductStart, social: 'normale' });
     expect(loaded.agent.discipline).toEqual({ points: 0, suspendedUntil: 0, log: [] });
   });

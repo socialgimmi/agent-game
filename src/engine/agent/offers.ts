@@ -14,7 +14,7 @@ import { isWindowOpen } from '../market/window';
 import { ageOf, marketValue, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import { Rng } from '../rng';
 import type { ContractOffer, ContractOfferKind, GameState, OfferTerms, Player, SquadRole } from '../types';
-import { book, changeTrust, gainReputation, isClient, isLocalClub, levelIn, mandateOf, practise, sendMessage, skillOf, spendDays, teamCountryOf, worksIn } from './agent';
+import { book, changeTrust, gainReputation, isClient, isLocalClub, levelIn, mandateOf, practise, sendMessage, skillOf, countAction, limitObstacle, teamCountryOf, worksIn } from './agent';
 import { directorOf, relationOf, remember } from './directors';
 import { changeMorale, isHomeClub, personalityOf } from './people';
 import { isMinor, type Outcome } from './recruit';
@@ -262,7 +262,8 @@ export function searchObstacle(state: GameState, p: Player): string | null {
   if (p.loan) return 'È in prestito fino a fine stagione.';
   if (p.teamId !== null && justMoved(state, p)) return 'Ha cambiato squadra da poco: per ora resta dov’è.';
   if (p.teamId !== null && !isWindowOpen(state)) return 'Il mercato è chiuso: solo gli svincolati possono firmare.';
-  if (state.agent.time < AGENT.days.search) return 'Non hai più tempo questa settimana.';
+  const limit = limitObstacle(state, 'proposal');
+  if (limit) return limit;;
   return null;
 }
 
@@ -272,7 +273,7 @@ export function searchClubs(state: GameState, playerId: number): Outcome {
   if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
   const obstacle = searchObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
-  spendDays(state, AGENT.days.search);
+  countAction(state, 'proposal');
   practise(state, 'network', SKILLS.practice.search);
   state.agent.searches.push(p.id);
   return { ok: true, message: `Hai proposto ${fullName(p)} ai club: le risposte arrivano la prossima settimana.` };
@@ -289,7 +290,8 @@ export function loanObstacle(state: GameState, p: Player): string | null {
   if (state.agent.loanSearches.includes(p.id)) return 'Stai già cercando un prestito: le risposte arrivano la prossima settimana.';
   if (justMoved(state, p)) return 'Ha cambiato squadra da poco: per ora resta dov’è.';
   if (p.contract.expiresSeason < state.meta.season || !canBeLent(state, p)) return 'Il suo club non vuole prestarlo: conta su di lui.';
-  if (state.agent.time < AGENT.days.search) return 'Non hai più tempo questa settimana.';
+  const limit = limitObstacle(state, 'proposal');
+  if (limit) return limit;;
   return null;
 }
 
@@ -298,7 +300,7 @@ export function searchLoan(state: GameState, playerId: number): Outcome {
   if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
   const obstacle = loanObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
-  spendDays(state, AGENT.days.search);
+  countAction(state, 'proposal');
   practise(state, 'network', SKILLS.practice.search);
   state.agent.loanSearches.push(p.id);
   return { ok: true, message: `Cerchi un prestito per ${fullName(p)}: le risposte arrivano la prossima settimana.` };
@@ -326,7 +328,6 @@ export function renewalObstacle(state: GameState, p: Player): string | null {
   if (state.agent.offers.some((o) => o.playerId === p.id && o.clubId === p.teamId && o.status !== 'pending' && absoluteWeek(state) - o.week < AGENT.approach.cooldownWeeks)) {
     return 'Il club non vuole riaprire subito la trattativa.';
   }
-  if (state.agent.time < AGENT.days.renewal) return 'Non hai più tempo questa settimana.';
   return null;
 }
 
@@ -336,7 +337,6 @@ export function askRenewal(state: GameState, playerId: number): Outcome {
   if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
   const obstacle = renewalObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
-  spendDays(state, AGENT.days.renewal);
   const team = state.teams[p.teamId!];
   const rng = Rng.fromSeed(`${state.meta.seed}:rinnovo:${absoluteWeek(state)}:${p.id}`);
   const offer = clubWantsToKeep(state, p) ? makeOffer(state, p, team.id, renewalKind(state, p)!, 0, rng) : null;

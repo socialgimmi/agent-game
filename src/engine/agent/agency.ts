@@ -5,7 +5,7 @@ import { generateName, REGION_BY_ID } from '../generator/regions';
 import { Rng } from '../rng';
 import type { AgentSkillKey, AgentState, GameState, StaffMember, StaffRole } from '../types';
 import { STAFF_ROLES } from '../types';
-import { book, clientsOf, levelIndex, mandateOf, practise, practiceNeeded, seasonAccounts, sendMessage, skillOf, spendDays, worksIn } from './agent';
+import { book, clientsOf, levelIndex, mandateOf, practise, practiceNeeded, seasonAccounts, sendMessage, skillOf, worksIn } from './agent';
 import { changeMorale } from './people';
 import type { Outcome } from './recruit';
 import { absoluteWeek } from './time';
@@ -25,7 +25,6 @@ export function courseObstacle(state: GameState, key: AgentSkillKey): string | n
   const now = absoluteWeek(state);
   if (a.skills[key] >= 100) return 'Non hai più nulla da imparare.';
   if (now < a.courseFrom) return `Il prossimo corso è tra ${a.courseFrom - now} settimane.`;
-  if (a.time < SKILLS.course.days) return `Servono ${SKILLS.course.days} giorni.`;
   if (a.cash < courseCost(a, key)) return 'Non hai abbastanza soldi.';
   return null;
 }
@@ -34,7 +33,6 @@ export function takeCourse(state: GameState, key: AgentSkillKey): Outcome {
   const obstacle = courseObstacle(state, key);
   if (obstacle) return { ok: false, reason: obstacle };
   const a = state.agent;
-  spendDays(state, SKILLS.course.days);
   book(state, 'training', -courseCost(a, key), 'Corso di formazione');
   a.courseFrom = absoluteWeek(state) + SKILLS.course.cooldownWeeks;
   const before = a.skills[key];
@@ -55,7 +53,6 @@ export function examObstacle(state: GameState): string | null {
   if (!next) return 'Hai già la licenza più alta.';
   if (a.reputation < next.reputation) return `Serve una reputazione di ${next.reputation}.`;
   if (now < a.examFrom) return `Puoi ripetere l’esame tra ${a.examFrom - now} settimane.`;
-  if (a.time < EXAM.days) return `Servono ${EXAM.days} giorni.`;
   if (a.cash < next.cost) return 'Non hai abbastanza soldi per la tassa d’esame.';
   return null;
 }
@@ -66,7 +63,6 @@ export function takeExam(state: GameState): Outcome {
   const a = state.agent;
   const chance = examChance(a);
   const now = absoluteWeek(state);
-  spendDays(state, EXAM.days);
   book(state, 'licence', -LICENCES[a.licence + 1].cost, `Esame per la licenza ${LICENCES[a.licence + 1].id}`);
   practise(state, 'legal', SKILLS.practice.exam);
   if (!Rng.fromSeed(`${state.meta.seed}:esame:${now}`).chance(chance)) {

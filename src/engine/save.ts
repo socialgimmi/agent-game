@@ -46,12 +46,18 @@ function toVersion3(g: GameState): void {
 function toVersion4(g: GameState): void {
   Object.assign(g.agent, freshMarket());
   for (const m of g.agent.mandates) if (g.players[m.playerId]) Object.assign(m, freshImage(g, g.players[m.playerId]));
-  createRivals(g);
 }
 
 /** Version 5: guide of the first weeks, not needed by a career already started. */
 function toVersion5(g: GameState): void {
   g.agent.tutorial = { read: [], hidden: g.agent.signed > 0 };
+}
+
+/** Version 6: an agency for every represented player, limits on each action instead of working days. */
+function toVersion6(g: GameState): void {
+  delete (g.agent as unknown as { time?: number }).time;
+  g.agent.done = {};
+  createRivals(g);
 }
 
 /** Brings a save up to the current format. */
@@ -63,6 +69,7 @@ export function migrate(raw: GameState): GameState {
   if (raw.meta.version < 3) toVersion3(raw);
   if (raw.meta.version < 4) toVersion4(raw);
   if (raw.meta.version < 5) toVersion5(raw);
+  if (raw.meta.version < 6) toVersion6(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

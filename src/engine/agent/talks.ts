@@ -7,7 +7,7 @@ import { AGENT, DIRECTORS, SKILLS, TALKS } from '../config';
 import { roundMoney } from '../ratings';
 import { Rng } from '../rng';
 import type { ContractOffer, GameState, OfferTerms } from '../types';
-import { mandateOf, practise, skillOf, spendDays } from './agent';
+import { countAction, limitObstacle, mandateOf, practise, skillOf } from './agent';
 import { directorOf, relationOf, remember } from './directors';
 import { maxContractYears, pendingOffers } from './offers';
 import type { Outcome } from './recruit';
@@ -128,7 +128,9 @@ export function requestTerms(state: GameState, offerId: number, terms: OfferTerm
   const t: OfferTerms = { ...termsOf(terms), salary: Math.round(terms.salary) };
   const problem = termsProblem(state, o, t);
   if (problem) return { result: 'invalid', message: problem };
-  if (!spendDays(state, AGENT.days.negotiate)) return { result: 'invalid', message: 'Non hai più tempo questa settimana.' };
+  const enough = limitObstacle(state, 'request', o.id);
+  if (enough) return { result: 'invalid', message: enough };
+  countAction(state, 'request', o.id);
   const M = DIRECTORS.memory;
   const ds = directorOf(state, o.clubId);
   const style = DIRECTORS.styles[ds.style];
@@ -187,10 +189,9 @@ export function bluffChance(state: GameState, clubId: number): number {
   );
 }
 
-export function pressureObstacle(state: GameState, o: ContractOffer): string | null {
+export function pressureObstacle(o: ContractOffer): string | null {
   if (o.kind === 'loan') return 'Un prestito non si tratta.';
   if (o.bluffed) return 'Hai già parlato di altri club in questa trattativa.';
-  if (state.agent.time < AGENT.days.negotiate) return 'Non hai più tempo questa settimana.';
   return null;
 }
 
@@ -198,13 +199,12 @@ export function pressureObstacle(state: GameState, o: ContractOffer): string | n
 export function mentionRivals(state: GameState, offerId: number): Outcome {
   const o = pendingById(state, offerId);
   if (!o) return { ok: false, reason: 'L’offerta non è più valida.' };
-  const obstacle = pressureObstacle(state, o);
+  const obstacle = pressureObstacle(o);
   if (obstacle) return { ok: false, reason: obstacle };
   const B = TALKS.bluff;
   const p = state.players[o.playerId];
   const real = rivalOffers(state, o).length > 0;
   const rng = Rng.fromSeed(`${state.meta.seed}:bluff:${o.id}`);
-  spendDays(state, AGENT.days.negotiate);
   o.bluffed = true;
   say(o, 'agent', 'Ci sono altri club su di lui, e offrono di più.');
   if (real || rng.chance(bluffChance(state, o.clubId))) {
@@ -238,7 +238,6 @@ export function auctionObstacle(state: GameState, playerId: number): string | nu
   const offers = pendingOffers(state, playerId).filter((o) => o.kind !== 'loan');
   if (offers.length < 2) return 'Servono almeno due club.';
   if (offers.every((o) => o.auctionWeek !== undefined)) return 'I club hanno già rilanciato.';
-  if (state.agent.time < AGENT.days.negotiate) return 'Non hai più tempo questa settimana.';
   return null;
 }
 
@@ -246,7 +245,6 @@ export function auctionObstacle(state: GameState, playerId: number): string | nu
 export function startAuction(state: GameState, playerId: number): Outcome {
   const obstacle = auctionObstacle(state, playerId);
   if (obstacle) return { ok: false, reason: obstacle };
-  spendDays(state, AGENT.days.negotiate);
   const p = state.players[playerId];
   const offers = pendingOffers(state, playerId).filter((o) => o.kind !== 'loan');
   const rng = Rng.fromSeed(`${state.meta.seed}:asta:${absoluteWeek(state)}:${playerId}`);

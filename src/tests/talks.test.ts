@@ -309,12 +309,11 @@ describe('people', () => {
       for (const o of options) {
         const { g, m } = setup();
         const before = [m.trust, m.morale];
-        const { cash, time } = g.agent;
+        const { cash } = g.agent;
         expect(optionObstacle(g, o)).toBeNull();
         expect(resolveEvent(g, 7, o.id).ok).toBe(true);
         expect([m.trust, m.morale]).not.toEqual(before);
         expect(g.agent.cash).toBe(cash - (o.cost ?? 0));
-        expect(g.agent.time).toBe(time - (o.days ?? 0));
         expect(g.agent.events).toEqual([]);
         expect(resolveEvent(g, 7, o.id).ok).toBe(false);
       }
@@ -332,13 +331,11 @@ describe('people', () => {
     expect(g.agent.events.some((e) => e.id === 7)).toBe(false);
   });
 
-  it('rumours cost time and cannot be repeated at once', () => {
+  it('rumours cannot be repeated at once', () => {
     const g = world('voci');
     const p = adult(g);
     takeClient(g, p);
-    const time = g.agent.time;
     expect(spreadRumour(g, p.id).ok).toBe(true);
-    expect(g.agent.time).toBe(time - 1);
     expect(g.news.at(-1)!.kind).toBe('rumor');
     expect(spreadRumour(g, p.id).ok).toBe(false);
   });

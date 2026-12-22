@@ -28,7 +28,7 @@ export function agentWeek(state: GameState): void {
   const a = state.agent;
   const now = absoluteWeek(state);
   const rng = Rng.fromSeed(`${state.meta.seed}:agenzia:${now}`);
-  a.time = AGENT.daysPerWeek;
+  a.done = {};
   payWeek(state);
   scoutingWeek(state, Rng.fromSeed(`${state.meta.seed}:osservazioni:${now}`));
   staffWeek(state, Rng.fromSeed(`${state.meta.seed}:collaboratori:${now}`));

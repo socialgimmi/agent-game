@@ -1,7 +1,7 @@
 import { Eye, Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CALENDAR, SCOUTING } from '../../engine/config';
-import { isClient, teamCountryOf, worksIn } from '../../engine/agent/agent';
+import { CALENDAR, LIMITS, SCOUTING } from '../../engine/config';
+import { actionsLeft, isClient, teamCountryOf, worksIn } from '../../engine/agent/agent';
 import { isWithinReach } from '../../engine/agent/recruit';
 import { attendTournament, knowledgeOf, matchesToWatch, matchObstacle, nextTournament, tournamentObstacle, travelCostTo, watchMatch } from '../../engine/agent/scouting';
 import { absoluteWeek } from '../../engine/agent/time';
@@ -11,7 +11,7 @@ import type { Player } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { act } from '../components/act';
 import { ApproachButton } from '../components/AgentActions';
-import { LevelCell, levelOf, PosBadge, PotentialCell } from '../components/Badges';
+import { LevelCell, levelOf, PosBadge, PotentialCell, potentialOf } from '../components/Badges';
 import { PlayerCell, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
 import { SortableTable } from '../components/SortableTable';
@@ -89,7 +89,7 @@ function Matches() {
                         <span className="badge green">Ci vai</span>
                       ) : (
                         <button className="btn-sm nowrap" disabled={!!obstacle} title={obstacle ?? 'Vedrai i ventidue titolari'} onClick={() => void act((g) => watchMatch(g, f.id))} data-testid="watch">
-                          <Eye size={13} /> {euro(travelCostTo(game, teamCountryOf(game.teams[f.homeId])))}
+                          <Eye size={13} /> {euro(travelCostTo(game, teamCountryOf(game.teams[f.homeId]), SCOUTING.matchCost))}
                         </button>
                       )}
                     </td>
@@ -128,7 +128,7 @@ function Tournament() {
           )}
         </p>
         <p className="muted small" style={{ margin: 0 }}>
-          In {SCOUTING.days.tournament} giorni vedi {T.players} ragazzi fino a {T.maxAge} anni, spesso i più promettenti. Con un minorenne serve il consenso della famiglia.
+          Vedi {T.players} ragazzi fino a {T.maxAge} anni, spesso i più promettenti. Con un minorenne serve il consenso della famiglia.
         </p>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {countries.length > 1 && (
@@ -157,13 +157,13 @@ export function ScoutingPage() {
   const seen = Object.keys(game.agent.seen)
     .map((id) => game.players[Number(id)])
     .filter((p): p is Player => !!p && !p.retired);
-  const rows = seen.sort((a, b) => game.agent.seen[b.id].w - game.agent.seen[a.id].w || levelOf(game, b) - levelOf(game, a)).slice(0, MAX_ROWS);
+  const rows = seen.sort((a, b) => game.agent.seen[b.id].w - game.agent.seen[a.id].w || levelOf(game, b) - levelOf(game, a));
   const ago = (p: Player) => now - game.agent.seen[p.id].w;
   return (
     <>
       <PageHead eyebrow="Agenzia" title="Scouting" />
       <p className="muted small">
-        Dal vivo le stime diventano più precise: una partita ti mostra i ventidue in campo, una visita (dalla scheda del giocatore) vale di più ma riguarda una persona sola. Con il tempo si dimentica.
+        Dal vivo le stime diventano più precise: una partita ti mostra i ventidue in campo, una visita (dalla scheda del giocatore) vale di più ma riguarda una persona sola. Con il tempo si dimentica. Questa settimana puoi ancora scegliere {actionsLeft(game, 'match')} partite su {LIMITS.match} e osservare {actionsLeft(game, 'visit')} giocatori su {LIMITS.visit}.
       </p>
       <div className="grid grid-2" style={{ marginBottom: 16 }}>
         <Matches />
@@ -175,13 +175,14 @@ export function ScoutingPage() {
         ) : (
           <SortableTable
             rows={rows}
+            maxRows={MAX_ROWS}
             rowKey={(p) => p.id}
             testId="notes"
             columns={[
               { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} sub={<span>{ageOf(p, season)} anni</span>} /> },
               { key: 'role', label: 'Ruolo', render: (p) => <PosBadge pos={p.position} /> },
               { key: 'ovr', label: 'Livello', numeric: true, sort: (p) => levelOf(game, p), render: (p) => <LevelCell game={game} p={p} /> },
-              { key: 'pot', label: 'Potenziale', render: (p) => <PotentialCell game={game} p={p} /> },
+              { key: 'pot', label: 'Potenziale', numeric: true, sort: (p) => potentialOf(game, p), render: (p) => <PotentialCell game={game} p={p} /> },
               { key: 'team', label: 'Squadra', render: (p) => (p.teamId === null ? <span className="badge">Senza squadra</span> : <TeamLink team={game.teams[p.teamId]} size={18} />) },
               { key: 'n', label: 'Osservato', title: 'Quanto lo conosci', numeric: true, sort: (p) => knowledgeOf(game, p.id), render: (p) => `${Math.max(1, Math.round(knowledgeOf(game, p.id)))}×` },
               { key: 'w', label: 'Ultima volta', sort: (p) => -ago(p), render: (p) => <span className="nowrap small">{ago(p) === 0 ? 'questa settimana' : `${ago(p)} sett. fa`}</span> },

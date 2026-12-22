@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
-import { AGENT, SCOUTING } from '../../engine/config';
-import { agentLevel, agentName, clientCapacity, clientsOf, levelIndex, mandateOf, reputationLevel, seasonAccounts } from '../../engine/agent/agent';
+import { AGENT, LIMITS, SCOUTING } from '../../engine/config';
+import { actionsLeft, agentLevel, agentName, clientCapacity, clientsOf, levelIndex, mandateOf, reputationLevel, seasonAccounts } from '../../engine/agent/agent';
 import { weeklyCosts } from '../../engine/agent/agency';
 import { suspensionObstacle } from '../../engine/agent/federation';
 import { pendingOffers, renewalKind } from '../../engine/agent/offers';
@@ -69,7 +69,7 @@ export function Dashboard() {
         <div className="hero-stats">
           <Stat label="Conto" value={money(a.cash)} />
           <Stat label="Assistiti" value={`${clients.length}/${clientCapacity(a)}`} />
-          <Stat label="Giorni liberi" value={`${a.time}/${AGENT.daysPerWeek}`} />
+          <Stat label="Incontri possibili" value={`${actionsLeft(game, 'meeting')}/${LIMITS.meeting}`} />
         </div>
       </div>
 

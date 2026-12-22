@@ -4,7 +4,6 @@ import {
   Building2,
   CalendarDays,
   ClipboardList,
-  Clock,
   Copy,
   Download,
   Eye,
@@ -37,7 +36,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { agentLevel, agentName } from '../../engine/agent/agent';
 import { pendingOffers } from '../../engine/agent/offers';
 import type { WeekReport } from '../../engine/agent/week';
-import { AGENT, CALENDAR } from '../../engine/config';
+import { CALENDAR } from '../../engine/config';
 import { windowStatus } from '../../engine/market/window';
 import { useGame, useGameStore } from '../../store/gameStore';
 import { downloadSave } from '../download';
@@ -84,7 +83,7 @@ export function Layout({ children }: { children: ReactNode }) {
         { path: 'scouting', label: 'Scouting', icon: <Eye size={18} /> },
         { path: 'trattative', label: 'Trattative', icon: <Handshake size={18} />, count: offers },
         { path: 'sponsor', label: 'Sponsor e immagine', icon: <Sparkles size={18} />, count: agent.sponsorOffers.length },
-        { path: 'rivali', label: 'Rivali', icon: <Swords size={18} /> },
+        { path: 'rivali', label: 'Procuratori', icon: <Swords size={18} /> },
         { path: 'finanze', label: 'Finanze', icon: <Banknote size={18} /> },
         { path: 'agenzia', label: 'La tua agenzia', icon: <Building2 size={18} /> },
         { path: 'profilo', label: 'Il tuo profilo', icon: <UserRound size={18} /> },
@@ -197,9 +196,6 @@ export function Layout({ children }: { children: ReactNode }) {
           <a className="chip" href={href('/finanze')} title="Il tuo conto" data-testid="cash">
             <Banknote size={14} /> {money(agent.cash)}
           </a>
-          <span className={`chip ${agent.time === 0 ? 'dim' : ''}`} title="Giorni di lavoro rimasti questa settimana" data-testid="days">
-            <Clock size={14} /> {agent.time}/{AGENT.daysPerWeek} giorni
-          </span>
           {offers > 0 && (
             <a className="chip gold" href={href('/trattative')}>
               <Handshake size={14} /> {offers} {offers === 1 ? 'offerta' : 'offerte'}

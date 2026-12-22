@@ -9,7 +9,7 @@ import { ClientsPage } from './pages/Clients';
 import { InboxPage } from './pages/Inbox';
 import { OffersPage } from './pages/Offers';
 import { ProspectsPage } from './pages/Prospects';
-import { RivalsPage } from './pages/Rivals';
+import { RivalPage, RivalsPage } from './pages/Rivals';
 import { SponsorsPage } from './pages/Sponsors';
 import { ScoutingPage } from './pages/Scouting';
 import { CoachesPage } from './pages/Coaches';
@@ -76,7 +76,7 @@ function Routes() {
     case 'sponsor':
       return <SponsorsPage />;
     case 'rivali':
-      return <RivalsPage />;
+      return a ? <RivalPage key={a} id={Number(a)} /> : <RivalsPage />;
     case 'agenzia':
       return <AgencyPage />;
     case 'trattative':

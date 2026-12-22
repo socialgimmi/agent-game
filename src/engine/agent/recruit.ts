@@ -4,7 +4,7 @@ import { AGENT, LICENCES, OFFICES, PEOPLE, SCOUTING, SKILLS } from '../config';
 import { ageOf, playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player, type PromiseKind } from '../types';
-import { book, clientCapacity, isLocalClub, levelIn, mandateOf, practise, reputationIn, sendMessage, skillOf, spendDays, teamCountryOf, worksIn } from './agent';
+import { book, clientCapacity, isLocalClub, levelIn, mandateOf, practise, reputationIn, sendMessage, skillOf, countAction, limitObstacle, teamCountryOf, worksIn } from './agent';
 import { freshBond, newPromise, promiseObstacle } from './people';
 import { suspensionObstacle } from './federation';
 import { freshImage } from './media';
@@ -51,7 +51,8 @@ export function approachObstacle(state: GameState, p: Player): string | null {
   const until = a.refusals[p.id];
   if (until !== undefined && until > absoluteWeek(state)) return `Ti ha detto di no: puoi riprovare tra ${until - absoluteWeek(state)} settimane.`;
   if (a.mandates.length >= clientCapacity(a)) return 'Hai già il massimo di assistiti che riesci a seguire.';
-  if (a.time < AGENT.days.approach) return 'Non hai più tempo questa settimana.';
+  const limit = limitObstacle(state, 'meeting');
+  if (limit) return limit;;
   const indemnity = hasOtherAgent(p) && !otherMandateEnding(state, p) ? indemnityFor(p) : 0;
   if (a.cash < tripCost(state, p) + indemnity) return indemnity > 0 ? 'Non hai abbastanza soldi per il viaggio e l’indennizzo al suo procuratore.' : 'Non hai abbastanza soldi per il viaggio.';
   return null;
@@ -113,7 +114,7 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
   const broken = t.promise ? promiseObstacle(state, p, t.promise) : null;
   if (broken) return { ok: false, reason: broken };
   const { chance } = approachChance(state, p, t);
-  spendDays(state, AGENT.days.approach);
+  countAction(state, 'meeting');
   book(state, 'travel', -tripCost(state, p), `Viaggio per incontrare ${fullName(p)}`, p.id);
   practise(state, 'charisma', SKILLS.practice.meeting);
   if (isMinor(state, p)) practise(state, 'legal', SKILLS.practice.minor);

@@ -77,7 +77,7 @@ export function AgentPage() {
         <Card title="Abilità">
           <SkillBars skills={a.skills} practice={a.practice} />
           <p className="muted small">
-            Le abilità crescono usandole: trattando, incontrando giocatori, osservando partite. Un corso dà {SKILLS.course.points} punti in {SKILLS.course.days} giorni, uno ogni {SKILLS.course.cooldownWeeks} settimane.
+            Le abilità crescono usandole: trattando, incontrando giocatori, osservando partite. Un corso dà {SKILLS.course.points} punti; se ne può fare uno ogni {SKILLS.course.cooldownWeeks} settimane.
           </p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             {AGENT_SKILLS.map((k) => {

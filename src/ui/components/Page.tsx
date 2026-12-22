@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export function PageHead({ eyebrow, title, children }: { eyebrow?: string; title: ReactNode; children?: ReactNode }) {
+export function PageHead({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
     <div className="page-head">
       <div className="titles">

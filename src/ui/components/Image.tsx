@@ -40,7 +40,7 @@ function InterviewModal({ player, onClose }: { player: Player; onClose: () => vo
   return (
     <Modal title={`Intervista a ${fullName(player)}`} onClose={onClose}>
       <p className="muted small">
-        Costa un giorno. Va bene circa {Math.round(interviewChance(game) * 20) * 5} volte su 100: contano marketing e contatti. Se va male, ne risentono condotta e rapporto con il club.
+        Va bene circa {Math.round(interviewChance(game) * 20) * 5} volte su 100: contano marketing e contatti. Se va male, ne risentono condotta e rapporto con il club.
       </p>
       <div className="stack" style={{ gap: 10 }}>
         {TONES.map((t) => (
@@ -68,10 +68,10 @@ export function ImageActions({ player, small }: { player: Player; small?: boolea
   const size = small ? 'btn-sm' : '';
   return (
     <>
-      <button className={size} disabled={!!sponsor} title={sponsor ?? 'Presentalo alle aziende (1 giorno)'} onClick={() => void act((g) => searchSponsors(g, player.id))} data-testid="search-sponsors">
+      <button className={size} disabled={!!sponsor} title={sponsor ?? 'Presentalo alle aziende'} onClick={() => void act((g) => searchSponsors(g, player.id))} data-testid="search-sponsors">
         <Sparkles size={14} /> Cerca sponsor
       </button>
-      <button className={size} disabled={!!interview} title={interview ?? 'Organizza un’intervista (1 giorno)'} onClick={() => setTalking(true)} data-testid="interview">
+      <button className={size} disabled={!!interview} title={interview ?? 'Organizza un’intervista'} onClick={() => setTalking(true)} data-testid="interview">
         <Mic size={14} /> Intervista
       </button>
       {talking && <InterviewModal player={player} onClose={() => setTalking(false)} />}

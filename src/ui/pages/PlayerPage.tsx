@@ -8,7 +8,7 @@ import { estimateAttribute } from '../../engine/agent/estimate';
 import { rivalById } from '../../engine/agent/rivals';
 import { knowledgeOf, visitObstacle, visitPlayer } from '../../engine/agent/scouting';
 import { toggleShortlist, tripCost } from '../../engine/agent/recruit';
-import { ATTRIBUTE_GROUPS, OTHER_AGENT, POSITIONS, type PlayerSeasonStats } from '../../engine/types';
+import { ATTRIBUTE_GROUPS, POSITIONS, type PlayerSeasonStats } from '../../engine/types';
 import { positionRating } from '../../engine/ai/lineup';
 import { POSITION_LABEL, POSITION_NAME, positionFit } from '../../engine/positions';
 import { useGame, useGameStore } from '../../store/gameStore';
@@ -20,7 +20,7 @@ import { EventCard, PersonalityCard } from '../components/People';
 import { LineChart } from '../components/Charts';
 import { Face } from '../components/Face';
 import { Flag } from '../components/Flag';
-import { TeamLink } from '../components/Links';
+import { RivalLink, TeamLink } from '../components/Links';
 import { Card } from '../components/Page';
 import { ATTRIBUTE_LABEL, euro, money, ratingClass, regionName, seasonLabel } from '../format';
 import { href } from '../router';
@@ -116,7 +116,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
         <div className="toolbar">
           {mine ? <ClientActions player={p} /> : <ApproachButton player={p} />}
           {!mine && (
-            <button disabled={!!visit} title={visit ?? 'Un giorno a seguirlo: le stime su di lui diventano più precise'} onClick={() => void act((g) => visitPlayer(g, p.id))} data-testid="visit">
+            <button disabled={!!visit} title={visit ?? 'Vai a seguirlo: le stime su di lui diventano più precise'} onClick={() => void act((g) => visitPlayer(g, p.id))} data-testid="visit">
               <Eye size={15} /> Vai a vederlo ({euro(tripCost(game, p))})
             </button>
           )}
@@ -188,7 +188,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
               </>
             )}
             <dt>Procuratore</dt>
-            <dd>{mine ? 'Tu' : rival ? <a href={href('/rivali')}>{rival.name}</a> : p.agentId === OTHER_AGENT ? 'Un altro procuratore' : 'Nessuno'}</dd>
+            <dd>{mine ? 'Tu' : rival ? <RivalLink rival={rival} /> : 'Nessuno'}</dd>
             <dt>Condizione</dt>
             <dd>
               <FitnessBar value={p.fitness} /> {Math.round(p.fitness)}%

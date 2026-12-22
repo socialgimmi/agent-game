@@ -779,7 +779,7 @@ export interface IntlState {
 // The agent (the user)
 // ---------------------------------------------------------------------------
 
-/** `Player.agentId` of the user's clients and of players represented by small agents without a name; rivals have ids from 1. */
+/** `Player.agentId` of the user's clients, and of players who want an agent and have not been given one yet (only while a season is prepared); rivals have ids from 1. */
 export const USER_AGENT = 0;
 export const OTHER_AGENT = -1;
 
@@ -966,6 +966,8 @@ export interface Rival {
   /** Also the `agentId` of his clients. */
   id: number;
   name: string;
+  /** Name of his agency. */
+  agency: string;
   /** Country where he works (null = everywhere). */
   country: string | null;
   style: RivalStyle;
@@ -1095,8 +1097,8 @@ export interface AgentState {
   reputation: number;
   countryReputation: Record<string, number>;
   cash: number;
-  /** Working days left this week. */
-  time: number;
+  /** Actions done this week, by kind (LIMITS; requests also by offer): emptied every week. */
+  done: Record<string, number>;
   mandates: Mandate[];
   deals: CommissionDeal[];
   offers: ContractOffer[];

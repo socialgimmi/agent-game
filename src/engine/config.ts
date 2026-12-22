@@ -971,7 +971,7 @@ export const AGENT = {
   ageMax: 60,
   /** Every background starts from these skills, cash and reputation, plus its own bonuses. */
   baseSkill: 20,
-  baseCash: 12_000,
+  baseCash: 15_000,
   baseReputation: 2,
   backgrounds: {
     exCalciatore: { skills: { scouting: 25, charisma: 10, legal: -10, marketing: -5 }, cash: 0, reputation: 2 },
@@ -1001,10 +1001,7 @@ export const AGENT = {
     { id: 'super', reputation: 82, maxOvr: 99, clients: 16, maxClubReputation: 100, abroad: true },
   ],
 
-  // --- Time and money -------------------------------------------------------
-  /** Working days per week, and days taken by each activity. */
-  daysPerWeek: 5,
-  days: { approach: 1, search: 1, negotiate: 1, renewal: 1 },
+  // --- Money ------------------------------------------------------------------
   /** Weekly cost of living, and cost of a trip to meet a player (abroad: multiplied). */
   livingPerWeek: 110,
   travelCost: 60,
@@ -1307,14 +1304,33 @@ export const LEAGUE_NUMBERS: Record<string, { strength: [number, number]; reputa
   tr1: { strength: [61, 75], reputation: [44, 82], econ: 0.45, homeShare: 0.55 },
 };
 
+/**
+ * How many times a week each action can be done. There is no limit to the total: the other actions
+ * have a rule of their own (a pause, an attempt for each player, the patience of the club).
+ */
+export const LIMITS = {
+  /** Meetings to propose a mandate. */
+  meeting: 4,
+  /** Players followed for a day. */
+  visit: 4,
+  /** Matches watched. */
+  match: 3,
+  /** Clients offered to clubs, for a transfer or a loan. */
+  proposal: 8,
+  /** Truces proposed to rivals. */
+  pact: 1,
+  /** Requests in the same negotiation. */
+  request: 3,
+} as const;
+
 /** Skills grow with use and courses. */
 export const SKILLS = {
   /** Practice needed for the next point: fixed part and part per point already owned. */
   need: { base: 6, perPoint: 0.3 },
   /** Practice from each activity. */
   practice: { request: 1, sign: 1, meeting: 1, event: 1, sponsor: 1.5, media: 1, search: 1, rumour: 1, minor: 2, watch: 1, match: 1, tournament: 2, exam: 3 },
-  /** Courses: points gained, days, cost (grows with the skill), weeks between two courses. */
-  course: { points: 2, days: 2, cost: 350, growth: 0.035, cooldownWeeks: 6 },
+  /** Courses: points gained, cost (grows with the skill), weeks between two courses. */
+  course: { points: 2, cost: 350, growth: 0.035, cooldownWeeks: 6 },
 };
 
 /** Watching players: every observation narrows the estimates. */
@@ -1327,7 +1343,8 @@ export const SCOUTING = {
   yearlyMemory: 0.6,
   /** Observations given by a match (starters), a visit to one player, a tournament, a scout's report. */
   points: { match: 1, visit: 2, tournament: 1, scout: 1 },
-  days: { match: 1, visit: 1, tournament: 2 },
+  /** Trip to a match (abroad: × AGENT.travelAbroadFactor): cheap, because three a week can be watched. */
+  matchCost: 20,
   /** Weeks of the youth tournaments, players seen, age, cost of taking part (× abroad factor). */
   tournament: { weeks: [4, 12, 20, 29, 38, 47], players: 14, maxAge: 19, cost: 150 },
   /** Extra chance at the first meeting with a player already watched. */
@@ -1384,7 +1401,7 @@ export const LICENCES = [
   { id: 'nazionale', maxLevel: 2, abroad: false, minors: 5, fee: 700, reputation: 12, cost: 1_200 },
   { id: 'internazionale', maxLevel: 4, abroad: true, minors: 99, fee: 4_000, reputation: 35, cost: 8_000 },
 ] as const;
-export const EXAM = { days: 2, base: 0.35, perLegal: 0.01, harder: 0.15, min: 0.1, max: 0.95, cooldownWeeks: 8 };
+export const EXAM = { base: 0.35, perLegal: 0.01, harder: 0.15, min: 0.1, max: 0.95, cooldownWeeks: 8 };
 
 /** Reputation in a foreign country where the agent is not known yet, as a share of his general one. */
 export const FOREIGN_REPUTATION = 0.6;
@@ -1439,11 +1456,18 @@ export const GOALS = {
 
 /** Other agents with a name, a style and real clients. */
 export const RIVALS = {
-  /** How many work in the agent's country, elsewhere, and everywhere; with their range of reputation. */
-  local: { count: 4, reputation: [12, 60] as [number, number] },
-  foreign: { reputation: [45, 72] as [number, number], countries: ['it', 'en', 'fr', 'de', 'es'] },
-  world: { count: 3, reputation: [78, 94] as [number, number] },
-  /** Level of their clients: from + reputation × factor, ± range; and how many they have. */
+  /**
+   * Agencies: in every country one for so many represented players (at least `min`), with a reputation that
+   * matches the level of the players found there; and a few that work everywhere, with more clients.
+   */
+  agencies: { playersEach: 26, min: 3, reputation: [8, 88] as [number, number], spread: 5, edge: 12 },
+  world: { count: 12, reputation: [78, 94] as [number, number], size: 2, countries: ['it', 'en', 'fr', 'de', 'es', 'pt', 'nl'] },
+  /**
+   * Direct competitors, the only ones who look at the user's clients: those nearest to his reputation
+   * (a little above it) in his country, and the most hostile ones.
+   */
+  close: { count: 5, above: 12, hostile: 2, hostileBelow: -15 },
+  /** Level of their clients: from + reputation × factor, ± range; and how many they look for. */
   clientOvr: { from: 38, perReputation: 0.45, range: 9 },
   clients: { base: 8, perReputation: 0.4 },
   /** Weekly chance of trying to take a client, loyalty of their own (less chance for the user), commission they ask, preferred age. */
@@ -1454,6 +1478,8 @@ export const RIVALS = {
     mediatico: { steal: 0.022, loyalty: 0.05, commission: 0.08, maxAge: 99 },
     talenti: { steal: 0.022, loyalty: 0.08, commission: 0.05, maxAge: 21 },
   } as Record<RivalStyle, { steal: number; loyalty: number; commission: number; maxAge: number }>,
+  /** Talent hunters judge the potential: how much more a youngster looks for them, and years their first clients have had to grow. */
+  hunters: { weight: 6, grown: 5 },
   /** They leave a very small agency alone, and clients who trust the agent this much. */
   minClients: 3,
   safeTrust: 88,
@@ -1471,7 +1497,7 @@ export const RIVALS = {
   relation: { stolen: -22, tried: -6, complaint: -15, pact: 18, brokenPact: -45, yearlyFade: 0.7 },
   /** Truce for a year: base chance, per point of relation and charisma, how many at a time. */
   pact: { base: 0.35, perRelation: 0.008, perCharisma: 0.005, max: 2, cooldownWeeks: 12 },
-  /** Weekly chance that a local rival signs a free player the agent is following. */
+  /** Weekly chance that a direct competitor signs a free player the agent is following. */
   signFollowed: 0.02,
   yearlyDrift: 3,
 };
@@ -1507,8 +1533,8 @@ export const MEDIA = {
     provocatorio: { fame: 12, conduct: -0.25, crisis: 0.014 },
   } as Record<SocialStyle, { fame: number; conduct: number; crisis: number }>,
   scandalConduct: -18,
-  /** Interviews: days, weeks between two, chance of doing well. */
-  interview: { days: 1, cooldownWeeks: 6, base: 0.6, perSkill: 0.004, badFame: 1, badConduct: -6 },
+  /** Interviews: weeks between two, chance of doing well. */
+  interview: { cooldownWeeks: 6, base: 0.6, perSkill: 0.004, badFame: 1, badConduct: -6 },
   tones: {
     elogio: { fame: 1.5, conduct: 2, morale: 1, trust: 0, club: 6, badClub: -2 },
     ambizione: { fame: 4, conduct: -2, morale: 3, trust: 2, club: -7, badClub: -14 },
@@ -1534,8 +1560,8 @@ export const SPONSORS = {
   /** One technical sponsor and a few others for each player. */
   max: { tecnico: 1, commerciale: 2 } as Record<SponsorKind, number>,
   years: [1, 3] as [number, number],
-  /** Search: days, weeks between two, chance (marketing above the base skill, fame), possible second offer. */
-  search: { days: 1, cooldownWeeks: 8, base: 0.45, perMarketing: 0.008, perFame: 0.004 },
+  /** Search: weeks between two, chance (marketing above the base skill, fame), possible second offer. */
+  search: { cooldownWeeks: 8, base: 0.45, perMarketing: 0.008, perFame: 0.004 },
   /** Weekly chance per point of fame that a brand calls by itself. */
   spontaneous: 0.0003,
   lifetimeWeeks: 4,

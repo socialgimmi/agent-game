@@ -1,6 +1,6 @@
 /** The agent: creation, career level, accounts, messages. These functions MUTATE the state. */
 
-import { AGENT, FOREIGN_REPUTATION, LICENCES, OFFICES, SKILLS, STAFF } from '../config';
+import { AGENT, FOREIGN_REPUTATION, LICENCES, LIMITS, OFFICES, SKILLS, STAFF } from '../config';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
 import {
   AGENT_SKILLS,
@@ -61,7 +61,7 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     reputation: start.reputation,
     countryReputation: { [country]: start.reputation },
     cash: start.cash,
-    time: AGENT.daysPerWeek,
+    done: {},
     mandates: [],
     deals: [],
     offers: [],
@@ -241,10 +241,31 @@ export function recordCash(state: GameState): void {
   if (a.cashHistory.length > AGENT.historyWeeks) a.cashHistory = a.cashHistory.slice(-AGENT.historyWeeks);
 }
 
-/** Uses working days of the week. False if there are not enough left. */
-export function spendDays(state: GameState, days: number): boolean {
-  if (state.agent.time < days) return false;
-  state.agent.time -= days;
-  return true;
+export type LimitedAction = keyof typeof LIMITS;
+
+const LIMIT_REACHED: Record<LimitedAction, string> = {
+  meeting: `Hai già fatto ${LIMITS.meeting} incontri questa settimana.`,
+  visit: `Hai già osservato ${LIMITS.visit} giocatori questa settimana.`,
+  match: `Hai già scelto ${LIMITS.match} partite questa settimana.`,
+  proposal: `Hai già fatto ${LIMITS.proposal} proposte ai club questa settimana.`,
+  pact: 'Hai già proposto una tregua questa settimana.',
+  request: `Hai già fatto ${LIMITS.request} richieste in questa trattativa: riprendila la prossima settimana.`,
+};
+
+const doneKey = (action: LimitedAction, target?: number) => (target === undefined ? action : `${action}:${target}`);
+
+/** Times an action can still be done this week (`target`: the negotiation, for the requests). */
+export function actionsLeft(state: Pick<GameState, 'agent'>, action: LimitedAction, target?: number): number {
+  return Math.max(0, LIMITS[action] - (state.agent.done[doneKey(action, target)] ?? 0));
+}
+
+/** Why an action cannot be repeated this week (null = it can). */
+export function limitObstacle(state: Pick<GameState, 'agent'>, action: LimitedAction, target?: number): string | null {
+  return actionsLeft(state, action, target) > 0 ? null : LIMIT_REACHED[action];
+}
+
+export function countAction(state: GameState, action: LimitedAction, target?: number): void {
+  const key = doneKey(action, target);
+  state.agent.done[key] = (state.agent.done[key] ?? 0) + 1;
 }
 

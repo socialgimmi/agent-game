@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT, TUTORIAL } from '../engine/config';
+import { AGENT, LIMITS, TUTORIAL } from '../engine/config';
 import { searchClubs, pendingOffers, searchObstacle, signOffer } from '../engine/agent/offers';
 import { approachChance, approachPlayer } from '../engine/agent/recruit';
 import { readTutorial, setTutorialHidden, suggestedPlayers, TUTORIAL_STEPS, tutorialStep } from '../engine/agent/tutorial';
@@ -51,7 +51,7 @@ describe('guide of the first weeks', () => {
       expect(p.teamId).toBeNull();
       expect(approachChance(g, p, TERMS).chance).toBeGreaterThan(0.45);
     }
-    g.agent.time = 0;
+    g.agent.done.meeting = LIMITS.meeting;
     expect(suggestedPlayers(g)).toHaveLength(0);
   });
 
