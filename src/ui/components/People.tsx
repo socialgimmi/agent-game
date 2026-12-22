@@ -113,7 +113,7 @@ export function PersonalActions({ player, mandate }: { player: Player; mandate: 
       </button>
       <button
         disabled={!!rumour}
-        title={rumour ?? 'Fai scrivere ai giornali che più club lo seguono (1 giorno). Può attirare offerte, ma il suo club può scoprire che sei stato tu.'}
+        title={rumour ?? 'Fai scrivere ai giornali che più club lo seguono. Può attirare offerte, ma il suo club può scoprire che sei stato tu.'}
         onClick={() => void act((g) => spreadRumour(g, player.id))}
         data-testid="rumour"
       >
@@ -135,7 +135,7 @@ export function EventCard({ event }: { event: AgentEvent }) {
         <p style={{ margin: 0 }}>{info.text}</p>
         {info.options.map((o) => {
           const obstacle = optionObstacle(game, o);
-          const price = [o.days ? `${o.days} giorno` : '', o.cost ? euro(o.cost) : ''].filter(Boolean).join(' e ');
+          const price = o.cost ? euro(o.cost) : '';
           return (
             <div key={o.id} className="row" style={{ flexWrap: 'wrap' }}>
               <button disabled={!!obstacle} title={obstacle ?? ''} onClick={() => void act((g) => resolveEvent(g, event.id, o.id))} data-testid="event-option">

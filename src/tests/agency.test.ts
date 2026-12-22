@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT, CALENDAR, EXAM, GOALS, LICENCES, MONEY, OFFICES, SCOUTING, SKILLS, STAFF } from '../engine/config';
-import { agentLevel, book, clientCapacity, levelIn, practise, practiceNeeded, seasonAccounts, skillOf, worksIn, gainReputation } from '../engine/agent/agent';
+import { AGENT, CALENDAR, EXAM, GOALS, LICENCES, LIMITS, MONEY, OFFICES, SCOUTING, SKILLS, STAFF } from '../engine/config';
+import { actionsLeft, agentLevel, book, clientCapacity, gainReputation, levelIn, practiceNeeded, practise, seasonAccounts, skillOf, worksIn } from '../engine/agent/agent';
 import { assignScout, checkBankruptcy, courseCost, dismiss, examChance, hire, hireObstacle, moveOffice, payWeek, repayBankLoan, staffCandidates, staffWeek, takeBankLoan, takeCourse, takeExam, taxesFor, weeklyCosts, yearlyDuties } from '../engine/agent/agency';
 import { estimateAttribute, estimatePlayer } from '../engine/agent/estimate';
 import { checkGoals, goalValue, setSeasonGoals } from '../engine/agent/goals';
@@ -32,7 +32,7 @@ function employ(g: GameState, role: StaffRole, skill?: number) {
 }
 
 describe('scouting', () => {
-  it('a visit costs a day and the trip, and narrows the estimates', () => {
+  it('a visit costs the trip, and narrows the estimates', () => {
     const g = world('visita');
     const p = free(g);
     const before = estimatePlayer(g, p);
@@ -41,7 +41,7 @@ describe('scouting', () => {
     const cost = tripCost(g, p);
     expect(visitPlayer(g, p.id).ok).toBe(true);
     expect(g.agent.cash).toBe(cash - cost);
-    expect(g.agent.time).toBe(AGENT.daysPerWeek - SCOUTING.days.visit);
+    expect(actionsLeft(g, 'visit')).toBe(LIMITS.visit - 1);
     expect(width(estimatePlayer(g, p).ovr)).toBeLessThan(width(before.ovr));
     expect(width(estimatePlayer(g, p).potential)).toBeLessThan(width(before.potential));
     expect(width(estimateAttribute(g, p, 'pace'))).toBeLessThan(width(attr));
@@ -133,7 +133,6 @@ describe('skills', () => {
     expect(g.agent.cash).toBe(100_000 - cost);
     expect(takeCourse(g, 'network').ok).toBe(false);
     g.meta.week += SKILLS.course.cooldownWeeks;
-    g.agent.time = AGENT.daysPerWeek;
     expect(takeCourse(g, 'network').ok).toBe(true);
   });
 });

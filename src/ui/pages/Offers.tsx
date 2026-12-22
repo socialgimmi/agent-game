@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AGENT, FEDERATION, TALKS } from '../../engine/config';
+import { FEDERATION, LIMITS, TALKS } from '../../engine/config';
+import { actionsLeft, limitObstacle } from '../../engine/agent/agent';
 import { clientOpinion, maxContractYears, offerIncome, pendingOffers, refuseOffer, signOffer, type Opinion } from '../../engine/agent/offers';
 import { auctionObstacle, mentionRivals, minClause, packageCost, pressureObstacle, requestTerms, rivalOffers, startAuction, termsOf, termsProblem } from '../../engine/agent/talks';
 import { isDoubleMandate, sameRoleClients } from '../../engine/agent/federation';
@@ -47,7 +48,7 @@ function RequestModal({ offer, onClose }: { offer: ContractOffer; onClose: () =>
   return (
     <Modal title={`Tratta con ${game.teams[offer.clubId].name}`} onClose={onClose}>
       <p className="muted small">
-        Il club guarda quanto gli costa tutto il pacchetto: se vuoi di più da una parte, puoi rinunciare a qualcosa dall’altra. Ogni richiesta costa {AGENT.days.negotiate} giorno.
+        Il club guarda quanto gli costa tutto il pacchetto: se vuoi di più da una parte, puoi rinunciare a qualcosa dall’altra. Puoi fare {LIMITS.request} richieste a settimana in ogni trattativa: te ne restano {actionsLeft(game, 'request', offer.id)}.
       </p>
       <div className="form-row" style={{ marginBottom: 14 }}>
         {field('salary', 'Stipendio annuo (€)', `offerti ${euro(offer.salary)}`, 'ask-salary')}
@@ -85,7 +86,7 @@ function RequestModal({ offer, onClose }: { offer: ContractOffer; onClose: () =>
       {problem && <div className="notice warn">{problem}</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button onClick={onClose}>Annulla</button>
-        <button className="btn-primary" disabled={!!problem || game.agent.time < AGENT.days.negotiate} onClick={() => void send()} data-testid="send-request">
+        <button className="btn-primary" disabled={!!problem || !!limitObstacle(game, 'request', offer.id)} onClick={() => void send()} data-testid="send-request">
           Fai la richiesta
         </button>
       </div>
@@ -102,7 +103,8 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
   const income = offerIncome(game, offer);
   const left = offer.expiresWeek - absoluteWeek(game);
   const loan = offer.kind === 'loan';
-  const pressure = pressureObstacle(game, offer);
+  const pressure = pressureObstacle(offer);
+  const tired = limitObstacle(game, 'request', offer.id);
   const [declared, setDeclared] = useState(false);
   const double = isDoubleMandate(game, offer);
   const crowded = offer.kind === 'free' || offer.kind === 'transfer' || loan ? sameRoleClients(game, p, offer.clubId) : [];
@@ -206,7 +208,7 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
           </button>
           {!loan && (
             <>
-              <button disabled={game.agent.time < AGENT.days.negotiate} title={game.agent.time < AGENT.days.negotiate ? 'Non hai più tempo questa settimana' : ''} onClick={() => setAsking(true)} data-testid="ask-more">
+              <button disabled={!!tired} title={tired ?? ''} onClick={() => setAsking(true)} data-testid="ask-more">
                 Tratta
               </button>
               <button
@@ -245,7 +247,7 @@ export function OffersPage() {
               Più club vogliono <PlayerLink player={game.players[id]} />: puoi metterli uno contro l’altro, ma qualcuno può ritirarsi.
             </span>
             <span className="spacer" />
-            <button disabled={!!obstacle} title={obstacle ?? 'Costa 1 giorno'} onClick={() => void act((g) => startAuction(g, id))} data-testid="auction">
+            <button disabled={!!obstacle} title={obstacle ?? 'I club rilanciano a turno, una volta sola'} onClick={() => void act((g) => startAuction(g, id))} data-testid="auction">
               Apri un’asta
             </button>
           </div>

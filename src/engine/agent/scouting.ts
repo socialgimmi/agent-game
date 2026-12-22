@@ -5,7 +5,7 @@ import { nextDay } from '../league/round';
 import { ageOf, playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import type { Fixture, GameState, Player } from '../types';
-import { book, isClient, practise, sendMessage, spendDays, teamCountryOf, worksIn } from './agent';
+import { book, isClient, practise, countAction, limitObstacle, sendMessage, teamCountryOf, worksIn } from './agent';
 import { isWithinReach, playerCountry, tripCost, type Outcome } from './recruit';
 import { absoluteWeek } from './time';
 
@@ -35,7 +35,8 @@ export function visitObstacle(state: GameState, p: Player): string | null {
   if (p.retired) return 'Si è ritirato.';
   if (isClient(p)) return 'È un tuo assistito: lo conosci già bene.';
   if (state.agent.seen[p.id]?.w === absoluteWeek(state)) return 'Lo hai già visto questa settimana.';
-  if (state.agent.time < SCOUTING.days.visit) return 'Non hai più tempo questa settimana.';
+  const limit = limitObstacle(state, 'visit');
+  if (limit) return limit;;
   if (state.agent.cash < tripCost(state, p)) return 'Non hai abbastanza soldi per il viaggio.';
   return null;
 }
@@ -46,7 +47,7 @@ export function visitPlayer(state: GameState, playerId: number): Outcome {
   if (!p) return { ok: false, reason: 'Giocatore non disponibile.' };
   const obstacle = visitObstacle(state, p);
   if (obstacle) return { ok: false, reason: obstacle };
-  spendDays(state, SCOUTING.days.visit);
+  countAction(state, 'visit');
   book(state, 'scouting', -tripCost(state, p), `Viaggio per osservare ${fullName(p)}`, p.id);
   observe(state, p.id, SCOUTING.points.visit);
   practise(state, 'scouting', SKILLS.practice.watch);
@@ -64,8 +65,9 @@ export function matchesToWatch(state: GameState): Fixture[] {
 
 export function matchObstacle(state: GameState, f: Fixture): string | null {
   if (state.agent.watching.includes(f.id)) return 'Ci andrai questa settimana.';
-  if (state.agent.time < SCOUTING.days.match) return 'Non hai più tempo questa settimana.';
-  if (state.agent.cash < travelCostTo(state, teamCountryOf(state.teams[f.homeId]))) return 'Non hai abbastanza soldi per il viaggio.';
+  const limit = limitObstacle(state, 'match');
+  if (limit) return limit;;
+  if (state.agent.cash < travelCostTo(state, teamCountryOf(state.teams[f.homeId]), SCOUTING.matchCost)) return 'Non hai abbastanza soldi per il viaggio.';
   return null;
 }
 
@@ -76,8 +78,8 @@ export function watchMatch(state: GameState, fixtureId: number): Outcome {
   const obstacle = matchObstacle(state, f);
   if (obstacle) return { ok: false, reason: obstacle };
   const [home, away] = [state.teams[f.homeId], state.teams[f.awayId]];
-  spendDays(state, SCOUTING.days.match);
-  book(state, 'scouting', -travelCostTo(state, teamCountryOf(home)), `Viaggio per ${home.name} - ${away.name}`);
+  countAction(state, 'match');
+  book(state, 'scouting', -travelCostTo(state, teamCountryOf(home), SCOUTING.matchCost), `Viaggio per ${home.name} - ${away.name}`);
   state.agent.watching.push(f.id);
   return { ok: true, message: `Andrai a vedere ${home.name} - ${away.name}.` };
 }
@@ -94,12 +96,11 @@ export function tournamentObstacle(state: GameState, country: string): string | 
   if (!SCOUTING.tournament.weeks.includes(state.meta.week)) return 'Questa settimana non ci sono tornei giovanili.';
   if (!worksIn(a, country)) return 'Non puoi ancora lavorare in questo paese.';
   if (a.lastTournament === absoluteWeek(state)) return 'Hai già seguito un torneo questa settimana.';
-  if (a.time < SCOUTING.days.tournament) return 'Non hai abbastanza giorni questa settimana.';
   if (a.cash < travelCostTo(state, country, SCOUTING.tournament.cost)) return 'Non hai abbastanza soldi.';
   return null;
 }
 
-/** Two days at a youth tournament: many promising players seen at once. */
+/** A youth tournament: many promising players seen at once. */
 export function attendTournament(state: GameState, country: string): Outcome {
   const obstacle = tournamentObstacle(state, country);
   if (obstacle) return { ok: false, reason: obstacle };
@@ -114,7 +115,6 @@ export function attendTournament(state: GameState, country: string): Outcome {
     .slice(0, T.players)
     .map((x) => x.p);
   if (pool.length === 0) return { ok: false, reason: 'Al torneo non partecipa nessun giocatore alla tua portata.' };
-  spendDays(state, SCOUTING.days.tournament);
   state.agent.lastTournament = absoluteWeek(state);
   book(state, 'scouting', -travelCostTo(state, country, T.cost), 'Torneo giovanile');
   for (const p of pool) observe(state, p.id, SCOUTING.points.tournament);

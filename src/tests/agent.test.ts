@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT, LICENCES } from '../engine/config';
-import { agentLevel, book, clientCapacity, clientsOf, createAgent, DEFAULT_AGENT, gainReputation, mandateOf, seasonAccounts, startingProfile } from '../engine/agent/agent';
+import { AGENT, LICENCES, LIMITS } from '../engine/config';
+import { actionsLeft, agentLevel, book, clientCapacity, clientsOf, createAgent, DEFAULT_AGENT, gainReputation, mandateOf, seasonAccounts, startingProfile } from '../engine/agent/agent';
 import { estimateAttribute, estimatePlayer } from '../engine/agent/estimate';
 import { clientOpinion, contractEnd, interestedClubs, makeOffer, offerIncome, refuseOffer, renewalObstacle, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
 import { packageCost, requestTerms, termsOf } from '../engine/agent/talks';
@@ -117,13 +117,13 @@ describe('estimates', () => {
 });
 
 describe('finding clients', () => {
-  it('takes time and travel money, and ends with a mandate or a refusal', () => {
+  it('counts the meeting, takes travel money, and ends with a mandate or a refusal', () => {
     const g = minorWorld('incontri');
     const cash = g.agent.cash;
     const p = candidate(g);
     const trip = tripCost(g, p);
     const r = approachPlayer(g, p.id, TERMS);
-    expect(g.agent.time).toBe(AGENT.daysPerWeek - AGENT.days.approach);
+    expect(actionsLeft(g, 'meeting')).toBe(LIMITS.meeting - 1);
     expect(g.agent.cash).toBe(cash - trip);
     if (r.ok) {
       expect(p.agentId).toBe(USER_AGENT);
@@ -157,7 +157,7 @@ describe('finding clients', () => {
     expect(approachChance(g, kid, TERMS).factors.map((f) => f.label)).toContain('Consenso della famiglia');
   });
 
-  it('refuses players out of reach, or when time, money or places run out', () => {
+  it('refuses players out of reach, or when meetings, money or places run out', () => {
     const g = minorWorld('ostacoli');
     const p = candidate(g);
     expect(approachObstacle(g, p)).toBeNull();
@@ -170,9 +170,10 @@ describe('finding clients', () => {
     g.agent.cash = 0;
     expect(approachObstacle(g, p)).toMatch(/soldi/);
     g.agent.cash = 1000;
-    g.agent.time = 0;
-    expect(approachObstacle(g, p)).toMatch(/tempo/);
-    g.agent.time = 5;
+    g.agent.done.meeting = LIMITS.meeting;
+    expect(approachObstacle(g, p)).toMatch(/incontri/);
+    agentWeek(g);
+    expect(approachObstacle(g, p)).toBeNull();
     const others = Object.values(g.players).filter((x) => x !== p && x.agentId == null).slice(0, clientCapacity(g.agent));
     for (const x of others) takeClient(g, x);
     expect(approachObstacle(g, p)).toMatch(/massimo/);
@@ -250,17 +251,17 @@ describe('contract offers', () => {
     expect(signOffer(g, offer.id).ok).toBe(false);
   });
 
-  it('rejects meaningless requests without using time', () => {
+  it('rejects meaningless requests without counting them, and limits the others in each negotiation', () => {
     const g = minorWorld('richiesta-invalida');
     const { offer } = freeClientWithOffer(g);
-    const time = g.agent.time;
     const t = termsOf(offer);
     for (const bad of [{ salary: 0 }, { salary: NaN }, { years: 40 }, { signingBonus: -1 }, { signingBonus: t.salary * 5 }, { bonus: t.salary }, { agentFee: t.salary }, { sellOn: 0.5 }, { clause: 1 }]) {
       expect(requestTerms(g, offer.id, { ...t, ...bad }).result, JSON.stringify(bad)).toBe('invalid');
     }
-    expect(g.agent.time).toBe(time);
-    g.agent.time = 0;
+    expect(actionsLeft(g, 'request', offer.id)).toBe(LIMITS.request);
+    for (let i = 0; i < LIMITS.request; i++) expect(requestTerms(g, offer.id, t).result).toBe('accepted');
     expect(requestTerms(g, offer.id, t).result).toBe('invalid');
+    expect(actionsLeft(g, 'request', offer.id + 1)).toBe(LIMITS.request);
   });
 
   it('signs: contract, commission, reputation and trust', () => {

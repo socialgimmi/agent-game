@@ -5,7 +5,7 @@ import { LEAGUE_BY_ID } from '../leagues/leagues';
 import { ageOf } from '../ratings';
 import { Rng } from '../rng';
 import type { AgentEvent, AgentEventKind, ClientPromise, FamilyWish, GameState, Mandate, Personality, Player, Priority, PromiseKind } from '../types';
-import { book, changeTrust, gainReputation, mandateOf, practise, sendMessage, skillOf, spendDays, teamCountryOf } from './agent';
+import { book, changeTrust, gainReputation, mandateOf, practise, sendMessage, skillOf, teamCountryOf } from './agent';
 import { relationOf, remember } from './directors';
 import { fairSalary, justMoved, squadRoleAt } from './offers';
 import { tripCost, type Outcome } from './recruit';
@@ -137,7 +137,6 @@ export interface EventOption {
   id: string;
   label: string;
   hint: string;
-  days?: number;
   cost?: number;
 }
 
@@ -165,7 +164,7 @@ export function eventInfo(state: GameState, e: AgentEvent): EventInfo {
         title: `${name} non gioca`,
         text: `Da settimane parte dalla panchina nel ${club} e ti chiede di fare qualcosa.`,
         options: [
-          { id: 'club', label: 'Parla con il direttore sportivo', hint: 'Dipende dal vostro rapporto e dalla tua negoziazione.', days: 1 },
+          { id: 'club', label: 'Parla con il direttore sportivo', hint: 'Dipende dal vostro rapporto e dalla tua negoziazione.' },
           { id: 'calma', label: 'Chiedigli pazienza', hint: 'Dipende dal tuo carisma.' },
           ...promise('minutaggio', 'Promettigli più minuti'),
           ...promise('squadra', 'Promettigli una nuova squadra'),
@@ -177,7 +176,7 @@ export function eventInfo(state: GameState, e: AgentEvent): EventInfo {
         text: p.injury ? `Dovrà saltare ancora ${p.injury.matchesRemaining} ${p.injury.matchesRemaining === 1 ? 'partita' : 'partite'}. Si aspetta di sentirti vicino.` : 'È appena rientrato da un infortunio. Si aspetta di sentirti vicino.',
         options: [
           ...(p.injury ? [{ id: 'specialista', label: 'Paga uno specialista', hint: 'Recupera prima, e lo apprezzerà molto.', cost: share(p, E.specialist) }] : []),
-          { id: 'visita', label: 'Vai a trovarlo', hint: 'Un gesto che conta.', days: 1, cost: tripCost(state, p) },
+          { id: 'visita', label: 'Vai a trovarlo', hint: 'Un gesto che conta.', cost: tripCost(state, p) },
           ignore,
         ],
       };
@@ -202,7 +201,7 @@ export function eventInfo(state: GameState, e: AgentEvent): EventInfo {
         title: `La famiglia di ${name} vuole parlarti`,
         text,
         options: [
-          { id: 'incontra', label: 'Incontra la famiglia', hint: 'Contano carisma e competenza legale.', days: 1, cost: tripCost(state, p) },
+          { id: 'incontra', label: 'Incontra la famiglia', hint: 'Contano carisma e competenza legale.', cost: tripCost(state, p) },
           ...promise(WISH_PROMISE[wish], { casa: 'Prometti una nuova squadra', soldi: 'Prometti uno stipendio migliore', gioco: 'Prometti più minuti' }[wish]),
           ignore,
         ],
@@ -213,7 +212,7 @@ export function eventInfo(state: GameState, e: AgentEvent): EventInfo {
         title: `${name} attraversa un momento difficile`,
         text: 'Problemi fuori dal campo gli tolgono il sonno. Non ne ha parlato con il club, solo con te.',
         options: [
-          { id: 'aiuta', label: 'Seguilo di persona e paga un aiuto', hint: 'Non lo dimenticherà.', days: 1, cost: share(p, E.help) },
+          { id: 'aiuta', label: 'Seguilo di persona e paga un aiuto', hint: 'Non lo dimenticherà.', cost: share(p, E.help) },
           { id: 'consiglia', label: 'Dagli un consiglio al telefono', hint: 'Dipende dal tuo carisma.' },
           ignore,
         ],
@@ -223,7 +222,7 @@ export function eventInfo(state: GameState, e: AgentEvent): EventInfo {
         title: `Bufera su ${name}`,
         text: `Una lite in un locale è finita sui giornali e il ${club} è furioso.`,
         options: [
-          { id: 'difendi', label: 'Difendilo pubblicamente', hint: 'Se funziona ti sarà grato; se va male ci rimetti anche tu. Contano carisma e contatti.', days: 1 },
+          { id: 'difendi', label: 'Difendilo pubblicamente', hint: 'Se funziona ti sarà grato; se va male ci rimetti anche tu. Contano carisma e contatti.' },
           { id: 'scuse', label: 'Fagli chiedere scusa e pagare la multa', hint: 'Il club apprezza, lui meno.' },
           ignore,
         ],
@@ -241,7 +240,6 @@ export function openEvents(state: Pick<GameState, 'agent' | 'players'>): AgentEv
 
 /** Why an option cannot be chosen now (null = it can). */
 export function optionObstacle(state: Pick<GameState, 'agent'>, o: EventOption): string | null {
-  if ((o.days ?? 0) > state.agent.time) return 'Non hai più tempo questa settimana.';
   if ((o.cost ?? 0) > state.agent.cash) return 'Non hai abbastanza soldi.';
   return null;
 }
@@ -259,7 +257,6 @@ export function resolveEvent(state: GameState, eventId: number, optionId: string
   const name = fullName(p);
   a.events = a.events.filter((x) => x.id !== eventId);
   if (optionId.startsWith('prometti:')) return makePromise(state, p.id, optionId.slice(9) as PromiseKind);
-  spendDays(state, option.days ?? 0);
   if (optionId !== 'ignora') practise(state, 'charisma', SKILLS.practice.event);
   if (e.kind === 'scandalo' && optionId === 'difendi') practise(state, 'marketing', SKILLS.practice.event);
   if (option.cost) book(state, optionId === 'denuncia' ? 'legal' : 'support', -option.cost, `${option.label}: ${name}`, p.id);
@@ -448,7 +445,6 @@ export function rumourObstacle(state: GameState, p: Player): string | null {
   if (p.loan) return 'È in prestito fino a fine stagione.';
   if (justMoved(state, p)) return 'Ha cambiato squadra da poco: nessuno ci crederebbe.';
   if (m.rumorWeek !== undefined && absoluteWeek(state) - m.rumorWeek < PEOPLE.rumour.cooldownWeeks) return 'I giornali ne hanno già parlato da poco.';
-  if (state.agent.time < 1) return 'Non hai più tempo questa settimana.';
   return null;
 }
 
@@ -463,7 +459,6 @@ export function spreadRumour(state: GameState, playerId: number): Outcome {
   const now = absoluteWeek(state);
   const net = skillOf(state.agent, 'network') - AGENT.baseSkill;
   const rng = Rng.fromSeed(`${state.meta.seed}:voce:${now}:${p.id}`);
-  spendDays(state, 1);
   practise(state, 'network', SKILLS.practice.rumour);
   practise(state, 'marketing', SKILLS.practice.rumour / 2);
   const works = rng.chance(clamp(R.base + net * R.perNetwork, 0.1, 0.95));

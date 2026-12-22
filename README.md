@@ -46,9 +46,10 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
 1. **Crea il procuratore**: nome, età, nazionalità, città di partenza e passato. Il passato
    (ex calciatore, avvocato, commerciale, giornalista) decide abilità, soldi e reputazione
    iniziali. All'inizio si lavora solo nel paese della propria città.
-2. **Una settimana alla volta**: ogni settimana hai 5 giorni di lavoro. Incontrare un
-   giocatore, proporlo ai club, chiedere un contratto e rilanciare costano un giorno
-   ciascuno. *Settimana successiva* gioca le partite; *Fino a una novità* avanza finché
+2. **Una settimana alla volta**: non c'è un limite totale di azioni. Hanno un massimo
+   settimanale solo gli incontri per un mandato (4), i giocatori osservati (4), le partite (3),
+   le proposte ai club (8), le tregue (1) e i rilanci nella stessa trattativa (3): sono in
+   `LIMITS`. Le altre azioni hanno regole proprie (pause, un tentativo per giocatore). *Settimana successiva* gioca le partite; *Fino a una novità* avanza finché
    arriva un messaggio, apre il mercato o finisce la stagione.
 3. **Cerca talenti**: i giocatori senza procuratore alla tua portata. Livello e potenziale
    sono **stime**, tanto più larghe quanto più è bassa la tua abilità di scouting. Proponi un
@@ -86,7 +87,7 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
    (provvisoria, nazionale, internazionale): si ottiene con un esame, ha una quota annua e
    limita il numero di minorenni.
 8. **Scouting**: guarda una partita (vedi i ventidue titolari), segui un singolo giocatore o
-   vai a un torneo giovanile (sei a stagione). Ogni osservazione costa giorni e viaggio e
+   vai a un torneo giovanile (sei a stagione). Ogni osservazione costa il viaggio e
    restringe le stime; con gli anni si dimentica.
 9. **La tua agenzia**: le abilità crescono usandole e con i corsi. Una sede ti dà spazio per
    assistiti e **collaboratori** (osservatore, avvocato, addetto stampa, preparatore, mental
@@ -98,7 +99,9 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
     prestazioni, social, marketing) e condotta. Presentalo alle aziende, tratta la cifra e
     scegli la tua quota. Interviste e social lo fanno conoscere, ma possono creare una crisi;
     con una condotta pessima gli sponsor se ne vanno.
-13. **Rivali**: undici procuratori con nome, stile e clienti veri. Cercano chi si fida poco di te;
+13. **Procuratori**: quasi trecento agenzie in dieci paesi, quante ne servono per rappresentare
+    ogni giocatore che ha un procuratore. Ognuna ha un profilo con tutti i suoi clienti. Solo i
+    concorrenti diretti (reputazione vicina alla tua, o ostili) cercano chi si fida poco di te;
     puoi incontrare il giocatore, abbassare la commissione, denunciare o proporre una tregua. Puoi anche prendere i loro clienti.
 14. **Federazione**: contattare chi ha un mandato in corso o non dichiarare un doppio mandato
     dà punti di penalità se vieni scoperto: ammonizione, multa, sospensione, licenza ridotta.
@@ -130,7 +133,7 @@ src/
     config.ts          parametri di bilanciamento, commentati (quelli dell'agenzia in AGENT)
     types.ts           modello dati (GameState serializzabile in JSON)
     agent/             il procuratore
-      agent.ts         creazione, livelli, conti, messaggi, giorni di lavoro
+      agent.ts         creazione, livelli, conti, messaggi, limiti settimanali
       recruit.ts       ricerca degli assistiti, mandati, regole sui minorenni
       scouting.ts      partite, visite, tornei, osservatori
       agency.ts        corsi, licenza, sede, collaboratori, tasse, prestiti, fallimento
@@ -181,12 +184,14 @@ regole di promozione dei campionati sono in `src/engine/leagues/leagues.ts`.
 ### La carriera
 
 Risultati attesi giocando con cura, da carriere simulate: livello locale nella seconda stagione,
-nazionale verso la quinta, internazionale verso l'ottava. Chi non fa nulla fallisce nella terza
+nazionale verso la quinta, internazionale verso l'ottava. Chi non fa nulla fallisce nella quarta
 stagione; chi apre sedi e assume appena ha due soldi rischia molto. Leve principali:
 
 - `AGENT.reputationFade`: quanto rallenta la reputazione. È ciò che regola tutto il resto, perché
   apre giocatori e club più ricchi;
 - `AGENT.baseCash`: margine per la prima stagione, che di solito chiude in perdita;
+- `LIMITS`, `AGENT.travelCost`, `SCOUTING.matchCost`: senza un limite totale di azioni sono i viaggi
+  a frenare chi esagera;
 - `AGENT.settleWeeks`: ogni quanto un assistito può cambiare club (e pagare una commissione);
 - `MONEY.assistance`, `STAFF.salaryGrowth`, `OFFICES`: spese che crescono con l'agenzia;
 - `SPONSORS.base` e `growth`: peso degli sponsor.

@@ -102,7 +102,7 @@ function ApproachModal({ player, onClose }: { player: Player; onClose: () => voi
           ))}
         <dt>Costo</dt>
         <dd>
-          {AGENT.days.approach} giorno e {euro(tripCost(game, player))} di viaggio
+          {euro(tripCost(game, player))} di viaggio
         </dd>
       </dl>
       <p className="muted small">Se rifiuta, dovrai aspettare {AGENT.approach.cooldownWeeks} settimane per riprovare.{draft.promise && ' Le promesse si ricordano: se non le mantieni, perdi la sua fiducia.'}</p>
@@ -177,12 +177,12 @@ export function ClientActions({ player, small }: { player: Player; small?: boole
     <>
       {/* In tables only what can be done now is shown. */}
       {!(small && search) && (
-      <button className={size} disabled={!!search} title={search ?? 'Senti quali club sono interessati (1 giorno)'} onClick={() => void act((g) => searchClubs(g, player.id))} data-testid="search-clubs">
+      <button className={size} disabled={!!search} title={search ?? 'Senti quali club sono interessati'} onClick={() => void act((g) => searchClubs(g, player.id))} data-testid="search-clubs">
         <Search size={14} /> Cerca club
       </button>
       )}
       {!(small && renewal) && (
-      <button className={size} disabled={!!renewal} title={renewal ?? 'Chiedi al suo club un nuovo contratto (1 giorno)'} onClick={() => void act((g) => askRenewal(g, player.id))}>
+      <button className={size} disabled={!!renewal} title={renewal ?? 'Chiedi al suo club un nuovo contratto'} onClick={() => void act((g) => askRenewal(g, player.id))}>
         <FileSignature size={14} /> Chiedi contratto
       </button>
       )}
@@ -193,7 +193,7 @@ export function ClientActions({ player, small }: { player: Player; small?: boole
       )}
       {!small && (
         <>
-          <button disabled={!!loan} title={loan ?? 'Cerca un club dove giochi di più fino a giugno (1 giorno)'} onClick={() => void act((g) => searchLoan(g, player.id))} data-testid="search-loan">
+          <button disabled={!!loan} title={loan ?? 'Cerca un club dove giochi di più fino a giugno'} onClick={() => void act((g) => searchLoan(g, player.id))} data-testid="search-loan">
             Cerca prestito
           </button>
           <PersonalActions player={player} mandate={mandate} />

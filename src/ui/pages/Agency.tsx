@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { AGENT, EXAM, FEDERATION, LICENCES, OFFICES, STAFF } from '../../engine/config';
+import { AGENT, FEDERATION, LICENCES, OFFICES, STAFF } from '../../engine/config';
 import { clientCapacity, worksIn } from '../../engine/agent/agent';
 import { assignScout, dismiss, examChance, examObstacle, hire, hireObstacle, moveOffice, officeObstacle, staffCandidates, takeExam, weeklyCosts } from '../../engine/agent/agency';
 import { appeal, appealChance, appealObstacle, suspensionObstacle } from '../../engine/agent/federation';
@@ -64,7 +64,7 @@ function LicenceCard() {
             Esame per la licenza {next.id}
           </button>
           <span className="muted small">
-            {obstacle ?? `${EXAM.days} giorni e ${euro(next.cost)}.`} Probabilità di superarlo: circa {Math.round(examChance(a) * 20) * 5}% (conta la competenza legale)
+            {obstacle ?? `Costa ${euro(next.cost)}.`} Probabilità di superarlo: circa {Math.round(examChance(a) * 20) * 5}% (conta la competenza legale)
           </span>
         </div>
       )}

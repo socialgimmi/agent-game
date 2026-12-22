@@ -5,7 +5,7 @@ import { playerSeasonTotals } from '../league/stats';
 import { playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import type { AgentEvent, GameState, InterviewTone, Mandate, Player, SocialStyle } from '../types';
-import { changeTrust, mandateOf, practise, sendMessage, skillOf, spendDays } from './agent';
+import { changeTrust, mandateOf, practise, sendMessage, skillOf } from './agent';
 import { remember } from './directors';
 import { changeMorale, openEvent, type EventInfo } from './people';
 import type { Outcome } from './recruit';
@@ -66,7 +66,6 @@ export function interviewObstacle(state: GameState, p: Player): string | null {
   if (p.teamId === null) return 'È senza squadra: i giornali non sono interessati.';
   const wait = m.interviewWeek === undefined ? 0 : m.interviewWeek + MEDIA.interview.cooldownWeeks - absoluteWeek(state);
   if (wait > 0) return `Ha parlato da poco: riprova tra ${wait} ${wait === 1 ? 'settimana' : 'settimane'}.`;
-  if (state.agent.time < MEDIA.interview.days) return 'Non hai più tempo questa settimana.';
   return null;
 }
 
@@ -86,7 +85,6 @@ export function giveInterview(state: GameState, playerId: number, tone: Intervie
   const T = MEDIA.tones[tone];
   const now = absoluteWeek(state);
   const good = Rng.fromSeed(`${state.meta.seed}:intervista:${now}:${p.id}`).chance(interviewChance(state));
-  spendDays(state, I.days);
   practise(state, 'marketing', SKILLS.practice.media);
   m.interviewWeek = now;
   changeFame(m, good ? T.fame : I.badFame);
@@ -111,7 +109,7 @@ export function crisisEventInfo(e: AgentEvent, p: Player): EventInfo {
     text: what[e.id % what.length],
     options: [
       { id: 'scuseSocial', label: 'Fagli pubblicare delle scuse', hint: 'Spegne il caso. Lui non ne è felice.' },
-      { id: 'spiega', label: 'Spiega tutto alla stampa', hint: 'Contano marketing e contatti. Se va male, peggiora.', days: 1 },
+      { id: 'spiega', label: 'Spiega tutto alla stampa', hint: 'Contano marketing e contatti. Se va male, peggiora.' },
       { id: 'cavalca', label: 'Cavalca la polemica', hint: 'Più famoso, ma condotta e rapporto con il club ne risentono.' },
       { id: 'ignora', label: 'Non fare niente', hint: 'La condotta ne risente.' },
     ],

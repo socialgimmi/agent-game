@@ -5,7 +5,7 @@ import { generateName, REGION_BY_ID } from '../generator/regions';
 import { ageOf, playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import { OTHER_AGENT, USER_AGENT, type AgentEvent, type GameState, type Mandate, type Player, type Rival, type RivalStyle } from '../types';
-import { book, changeTrust, mandateOf, practise, reputationIn, sendMessage, skillOf, spendDays } from './agent';
+import { book, changeTrust, countAction, limitObstacle, mandateOf, practise, reputationIn, sendMessage, skillOf, teamCountryOf } from './agent';
 import { sanction } from './federation';
 import { fairSalary, squadRoleAt } from './offers';
 import { openEvent, type EventInfo } from './people';
@@ -40,48 +40,117 @@ export function changeRelation(r: Rival, delta: number): void {
   r.relation = clamp(r.relation + delta, -100, 100);
 }
 
-/** The rivals of a career, with their clients. */
+const AGENCY_NAMES: Record<string, string[]> = {
+  it: ['Studio #', '# & Associati', '# Sport', '# Football Management', 'Agenzia #'],
+  en: ['# Sports Management', '# & Partners', '# Football Agency', '# Sports'],
+  de: ['# Sportberatung', '# & Partner', '# Sport GmbH'],
+  fr: ['# Sport Conseil', 'Cabinet #', '# & Associés'],
+  es: ['# Representaciones', '# Sport', 'Grupo #'],
+  pt: ['# Representações', 'Grupo #', '# Sport'],
+  nl: ['# Sportmanagement', '# & Partners'],
+  world: ['# Group', '# International', '# Worldwide', '# Global Sports'],
+  other: ['# Sport', '# Management', '# & Partners', '# Football'],
+};
+
+const wantedClients = (r: Pick<Rival, 'reputation' | 'country'>) => Math.round((RIVALS.clients.base + r.reputation * RIVALS.clients.perReputation) * (r.country === null ? RIVALS.world.size : 1));
+const usualLevel = (r: Pick<Rival, 'reputation'>) => RIVALS.clientOvr.from + r.reputation * RIVALS.clientOvr.perReputation;
+
+/**
+ * The agencies of the world, with their clients: as many as needed to represent every player who has
+ * an agent. Those already there (careers begun with fewer) keep their history.
+ */
 export function createRivals(state: GameState): void {
   const rng = Rng.fromSeed(`${state.meta.seed}:rivali`);
-  const rivals: Rival[] = [];
-  const names = new Set<string>();
+  const rivals = state.agent.rivals;
+  const names = new Set(rivals.map((r) => r.name));
+  const agencies = new Set(rivals.map((r) => r.agency).filter(Boolean));
+  const nameAgency = (r: { name: string; country: string | null }): string => {
+    const surname = r.name.slice(r.name.indexOf(' ') + 1);
+    const forms = rng.shuffle([...(AGENCY_NAMES[r.country ?? 'world'] ?? AGENCY_NAMES.other)]);
+    const free = [...forms.map((f) => f.replace('#', surname)), ...forms.map((f) => f.replace('#', r.name))].find((n) => !agencies.has(n))!;
+    agencies.add(free);
+    return free;
+  };
+  for (const r of rivals) if (!r.agency) r.agency = nameAgency(r);
+  const styles = rng.shuffle([...STYLES]);
   const add = (country: string | null, reputation: number) => {
     let name: string;
     do {
-      const n = generateName(rng, REGION_BY_ID[country ?? rng.pick(RIVALS.foreign.countries)] ?? REGION_BY_ID.it);
+      const n = generateName(rng, REGION_BY_ID[country ?? rng.pick(RIVALS.world.countries)] ?? REGION_BY_ID.it);
       name = `${n.firstName} ${n.lastName}`;
     } while (names.has(name));
     names.add(name);
     // Every style appears before one is repeated.
-    rivals.push({ id: rivals.length + 1, name, country, style: styles[rivals.length % styles.length], reputation: Math.round(reputation), relation: 0, taken: 0, lost: 0 });
+    rivals.push({ id: rivals.length + 1, name, agency: nameAgency({ name, country }), country, style: styles[rivals.length % styles.length], reputation: Math.round(reputation), relation: 0, taken: 0, lost: 0 });
   };
-  const styles = rng.shuffle([...STYLES]);
-  const { local, foreign, world } = RIVALS;
-  for (let i = 0; i < local.count; i++) add(state.agent.country, local.reputation[0] + ((local.reputation[1] - local.reputation[0]) * i) / (local.count - 1));
-  for (const c of foreign.countries) if (c !== state.agent.country) add(c, rng.int(...foreign.reputation));
-  for (let i = 0; i < world.count; i++) add(null, rng.int(...world.reputation));
-  state.agent.rivals = rivals;
-  fillRivals(state, rng);
+
+  // Levels of the represented players of each country: the agencies follow them.
+  const levels = new Map<string, number[]>();
+  for (const id of new Set(state.teams.map((t) => teamCountryOf(t)))) levels.set(id, []);
+  for (const p of Object.values(state.players)) if (!p.retired && hasOtherAgent(p)) levels.get(playerCountry(state, p))?.push(playerOvr(p));
+  const A = RIVALS.agencies;
+  for (const [country, ovr] of [...levels].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
+    ovr.sort((x, y) => x - y);
+    const total = Math.max(A.min, Math.round(ovr.length / A.playersEach));
+    for (let i = rivals.filter((r) => r.country === country).length; i < total; i++) {
+      const level = ovr.length === 0 ? RIVALS.clientOvr.from + 20 : ovr[Math.floor(rng.next() * ovr.length)];
+      const reputation = (level - RIVALS.clientOvr.from) / RIVALS.clientOvr.perReputation + rng.normal(0, A.spread);
+      const [low, high] = A.reputation;
+      // Beyond the limits: somewhere near them, not all with the same value.
+      add(country, reputation > high ? high - rng.next() * A.edge : reputation < low ? low + rng.next() * A.edge : reputation);
+    }
+  }
+  for (let i = rivals.filter((r) => r.country === null).length; i < RIVALS.world.count; i++) add(null, rng.int(...RIVALS.world.reputation));
+  fillRivals(state, rng, RIVALS.hunters.grown);
 }
 
-/** Rivals take over players who already have a small agent, until their agency is full. */
-export function fillRivals(state: GameState, rng: Rng): void {
-  const C = RIVALS.clientOvr;
+/** Every player who wants an agent finds one: usually in his country, near his level, with places left. `grown`: years since the talent hunters signed their clients. */
+export function fillRivals(state: GameState, rng: Rng, grown = 0): void {
+  const season = state.meta.season;
   const counts = new Map<number, number>();
-  const pool: { p: Player; ovr: number; country: string }[] = [];
+  const pool: Player[] = [];
   for (const p of Object.values(state.players)) {
     if (p.retired || !hasOtherAgent(p)) continue;
-    if (p.agentId === OTHER_AGENT) pool.push({ p, ovr: playerOvr(p), country: playerCountry(state, p) });
+    if (p.agentId === OTHER_AGENT) pool.push(p);
     else counts.set(p.agentId!, (counts.get(p.agentId!) ?? 0) + 1);
   }
-  for (const r of state.agent.rivals) {
-    const missing = Math.round(RIVALS.clients.base + r.reputation * RIVALS.clients.perReputation) - (counts.get(r.id) ?? 0);
-    if (missing <= 0) continue;
-    const centre = C.from + r.reputation * C.perReputation;
-    const maxAge = RIVALS.styles[r.style].maxAge;
-    const fit = pool.filter((x) => x.p.agentId === OTHER_AGENT && (r.country === null || x.country === r.country) && Math.abs(x.ovr - centre) <= C.range && ageOf(x.p, state.meta.season) <= maxAge);
-    for (const x of rng.shuffle(fit).slice(0, missing)) x.p.agentId = r.id;
+  const info = state.agent.rivals.map((r) => ({ r, level: usualLevel(r), wanted: wantedClients(r), hunter: r.style === 'talenti', maxAge: RIVALS.styles[r.style].maxAge + grown }));
+  const byCountry = new Map<string, typeof info>();
+  for (const p of rng.shuffle(pool)) {
+    const country = playerCountry(state, p);
+    let near = byCountry.get(country);
+    if (!near) byCountry.set(country, (near = info.filter((x) => x.r.country === null || x.r.country === country)));
+    const age = ageOf(p, season);
+    const ovr = playerOvr(p);
+    const open = near.filter((x) => age <= x.maxAge);
+    if (open.length === 0) {
+      p.agentId = null;
+      continue;
+    }
+    const x = rng.weighted(open, (o) => {
+      const gap = ((o.hunter ? Math.max(ovr, p.potential) : ovr) - o.level) / RIVALS.clientOvr.range;
+      const have = counts.get(o.r.id) ?? 0;
+      return 1e-6 + (o.hunter ? RIVALS.hunters.weight : 1) * Math.exp(-gap * gap * 2) * Math.max(0.02, 1 - have / o.wanted);
+    });
+    p.agentId = x.r.id;
+    counts.set(x.r.id, (counts.get(x.r.id) ?? 0) + 1);
   }
+}
+
+/** The agencies in direct competition with the user: near his reputation in his country, or hostile. */
+export function closeRivals(state: Pick<GameState, 'agent'>): Rival[] {
+  const a = state.agent;
+  const C = RIVALS.close;
+  const target = a.reputation + C.above;
+  const near = a.rivals
+    .filter((r) => r.country === null || r.country === a.country)
+    .sort((x, y) => Math.abs(x.reputation - target) - Math.abs(y.reputation - target) || x.id - y.id)
+    .slice(0, C.count);
+  const hostile = a.rivals
+    .filter((r) => r.relation <= C.hostileBelow && !near.includes(r))
+    .sort((x, y) => x.relation - y.relation || x.id - y.id)
+    .slice(0, C.hostile);
+  return [...near, ...hostile];
 }
 
 /** Every summer: reputations move, grudges fade, empty places are filled. */
@@ -145,7 +214,7 @@ export function rivalEventInfo(state: GameState, e: AgentEvent, p: Player): Even
     title: `${r.name} vuole portarti via ${name}`,
     text: `Lo ha chiamato e ${pitch[r.style]}.${irregular ? ' Il tuo mandato non è in scadenza: per le regole non potrebbe farlo.' : ''}`,
     options: [
-      { id: 'incontra', label: `Incontra ${name}`, hint: 'Contano la sua fiducia e il tuo carisma.', days: 1, cost: tripCost(state, p) },
+      { id: 'incontra', label: `Incontra ${name}`, hint: 'Contano la sua fiducia e il tuo carisma.', cost: tripCost(state, p) },
       ...(m.commission > theirs ? [{ id: 'abbassa', label: `Abbassa la commissione al ${formatShare(theirs)}`, hint: 'Resta di sicuro, ma guadagnerai meno sui prossimi contratti.' }] : []),
       ...(irregular ? [{ id: 'denuncia', label: 'Denuncia il rivale alla federazione', hint: 'Conta la competenza legale. Se funziona, il rivale deve fermarsi.', cost: RIVALS.complaint.cost }] : []),
       { id: 'ignora', label: 'Lascia decidere lui', hint: 'Se non si fida di te, se ne va.' },
@@ -153,7 +222,7 @@ export function rivalEventInfo(state: GameState, e: AgentEvent, p: Player): Even
   };
 }
 
-/** The user's answer (days and money already paid). Also called with 'ignora' when he does not answer. */
+/** The user's answer (money already paid). Also called with 'ignora' when he does not answer. */
 export function resolveRival(state: GameState, e: AgentEvent, p: Player, m: Mandate, optionId: string): Outcome {
   const r = rivalById(state, e.rivalId);
   const name = fullName(p);
@@ -181,12 +250,12 @@ export function resolveRival(state: GameState, e: AgentEvent, p: Player, m: Mand
   return { ok: true, message: `${name} resta con te.` };
 }
 
-/** Every week: rivals look at the user's clients and at the players he is following. */
+/** Every week: the direct competitors look at the user's clients and at the players he is following. */
 export function rivalsWeek(state: GameState, rng: Rng): void {
   const a = state.agent;
   const season = state.meta.season;
   const busy = new Set(a.events.map((e) => e.playerId));
-  for (const r of a.rivals) {
+  for (const r of closeRivals(state)) {
     const S = RIVALS.styles[r.style];
     const works = (p: Player) => r.country === null || playerCountry(state, p) === r.country;
     // 1. The user's clients.
@@ -284,8 +353,7 @@ export function pactObstacle(state: GameState, r: Rival): string | null {
   if (hasPact(state, r)) return 'Siete già d’accordo.';
   if (state.agent.rivals.filter((x) => hasPact(state, x)).length >= RIVALS.pact.max) return `Puoi avere al massimo ${RIVALS.pact.max} tregue.`;
   if ((r.pactFrom ?? 0) > now) return `Ne riparlerete tra ${r.pactFrom! - now} settimane.`;
-  if (state.agent.time < 1) return 'Non hai più tempo questa settimana.';
-  return null;
+  return limitObstacle(state, 'pact');
 }
 
 /** For a year neither approaches the other's clients. */
@@ -296,7 +364,7 @@ export function proposePact(state: GameState, rivalId: number): Outcome {
   if (obstacle) return { ok: false, reason: obstacle };
   const now = absoluteWeek(state);
   const chance = pactChance(state, r);
-  spendDays(state, 1);
+  countAction(state, 'pact');
   r.pactFrom = now + RIVALS.pact.cooldownWeeks;
   if (!Rng.fromSeed(`${state.meta.seed}:tregua:${now}:${r.id}`).chance(chance)) return { ok: false, reason: `${r.name} non si fida di te.` };
   r.pactUntil = now + 52;

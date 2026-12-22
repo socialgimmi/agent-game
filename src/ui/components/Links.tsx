@@ -1,4 +1,4 @@
-import type { GameState, Player, Team } from '../../engine/types';
+import type { GameState, Player, Rival, Team } from '../../engine/types';
 import { fullName, shortName } from '../format';
 import { href } from '../router';
 import { Crest } from './Crest';
@@ -22,6 +22,16 @@ export function TeamLink({ team, short, size = 22, plain }: { team: Team; short?
 
 export function PlayerLink({ player, short }: { player: Player; short?: boolean }) {
   return <a href={href(`/giocatore/${player.id}`)}>{short ? shortName(player) : fullName(player)}</a>;
+}
+
+/** Agent and agency, linked to their profile. */
+export function RivalLink({ rival }: { rival: Rival }) {
+  return (
+    <span>
+      <a href={href(`/rivali/${rival.id}`)}>{rival.name}</a>
+      <div className="tiny muted">{rival.agency}</div>
+    </span>
+  );
 }
 
 /** Face + name + flag (+ optional subtitle): the standard player cell in tables. */

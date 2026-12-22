@@ -17,20 +17,24 @@ interface Props<T> {
   defaultSort?: { key: string; desc: boolean };
   rowClass?: (row: T) => string | undefined;
   testId?: string;
+  /** Shows only the first rows, after sorting all of them. */
+  maxRows?: number;
 }
 
 /** Table with click-to-sort headers (click again to reverse). */
-export function SortableTable<T>({ rows, columns, rowKey, defaultSort, rowClass, testId }: Props<T>) {
+export function SortableTable<T>({ rows, columns, rowKey, defaultSort, rowClass, testId, maxRows }: Props<T>) {
   const [sort, setSort] = useState(defaultSort ?? null);
   const col = sort ? columns.find((c) => c.key === sort.key) : undefined;
   const sorted = col?.sort
-    ? [...rows].sort((a, b) => {
-        const va = col.sort!(a);
-        const vb = col.sort!(b);
-        const cmp = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb));
-        return sort!.desc ? -cmp : cmp;
-      })
+    ? rows
+        .map((row) => ({ row, v: col.sort!(row) }))
+        .sort((a, b) => {
+          const cmp = typeof a.v === 'number' && typeof b.v === 'number' ? a.v - b.v : String(a.v).localeCompare(String(b.v));
+          return sort!.desc ? -cmp : cmp;
+        })
+        .map((x) => x.row)
     : rows;
+  const shown = maxRows === undefined ? sorted : sorted.slice(0, maxRows);
 
   const onHeader = (c: Column<T>) => {
     if (!c.sort) return;
@@ -57,7 +61,7 @@ export function SortableTable<T>({ rows, columns, rowKey, defaultSort, rowClass,
           </tr>
         </thead>
         <tbody>
-          {sorted.map((r) => (
+          {shown.map((r) => (
             <tr key={rowKey(r)} className={rowClass?.(r)}>
               {columns.map((c) => (
                 <td key={c.key} className={c.numeric ? 'num' : undefined}>

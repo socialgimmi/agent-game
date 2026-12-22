@@ -1,7 +1,7 @@
 import { Search, Star } from 'lucide-react';
 import { useState } from 'react';
-import { AGENT } from '../../engine/config';
-import { agentLevel, isLocalClub, worksIn } from '../../engine/agent/agent';
+import { AGENT, LIMITS } from '../../engine/config';
+import { actionsLeft, agentLevel, isLocalClub, worksIn } from '../../engine/agent/agent';
 import { approachChance, isWithinReach, playerCountry, toggleShortlist } from '../../engine/agent/recruit';
 import { hasOtherAgent, otherMandateEnding, rivalById } from '../../engine/agent/rivals';
 import { REGION_BY_ID } from '../../engine/generator/regions';
@@ -11,8 +11,8 @@ import { ageOf } from '../../engine/ratings';
 import type { Player } from '../../engine/types';
 import { useGame, useGameStore } from '../../store/gameStore';
 import { ApproachButton } from '../components/AgentActions';
-import { LevelCell, levelOf, PosBadge, PotentialCell } from '../components/Badges';
-import { PlayerCell, TeamLink } from '../components/Links';
+import { LevelCell, levelOf, PosBadge, PotentialCell, potentialOf } from '../components/Badges';
+import { PlayerCell, RivalLink, TeamLink } from '../components/Links';
 import { PageHead, Tabs } from '../components/Page';
 import { matchesPosition, PositionFilter, positionOrder, type PositionFilterValue } from '../components/PositionFilter';
 import { SortableTable } from '../components/SortableTable';
@@ -45,9 +45,7 @@ export function ProspectsPage() {
     .filter((p) => matchesPosition(p, role) && (!maxAge || ageOf(p, season) <= Number(maxAge)) && (!q || `${p.firstName} ${p.lastName}`.toLowerCase().includes(q)))
     .filter((p) => !league || (p.teamId !== null && game.teams[p.teamId].leagueId === league))
     .filter((p) => !nearby || (p.teamId !== null ? isLocalClub(agent, game.teams[p.teamId]) : playerCountry(game, p) === agent.country))
-    .map((p) => ({ p, level: levelOf(game, p) }))
-    .sort((a, b) => b.level - a.level || a.p.id - b.p.id);
-  const rows = found.slice(0, MAX_ROWS);
+    .sort((a, b) => a.id - b.id);
   const chance = (p: Player) => approachChance(game, p, { commission: AGENT.commissionDefault, years: 1 }).chance;
 
   return (
@@ -94,15 +92,16 @@ export function ProspectsPage() {
       </div>
       <p className="muted small">
         {view === 'altri' && <>Contattare chi ha un mandato ancora in corso è contro le regole: rischi punti di penalità e paghi un indennizzo. </>}
-        I più facili da sistemare sono i giocatori senza squadra o con il contratto in scadenza: puoi trattare subito, anche a mercato chiuso. Livello e potenziale sono stime: guardali dal vivo per conoscerli meglio.
+        I più facili da sistemare sono i giocatori senza squadra o con il contratto in scadenza: puoi trattare subito, anche a mercato chiuso. Livello e potenziale sono stime: guardali dal vivo per conoscerli meglio. Premi il titolo di una colonna per ordinare tutti i giocatori trovati. Incontri ancora possibili questa settimana: <b data-testid="meetings-left">{actionsLeft(game, 'meeting')} su {LIMITS.meeting}</b>.
       </p>
       <div className="card flush">
-        {rows.length === 0 ? (
+        {found.length === 0 ? (
           <div className="empty">{view === 'preferiti' ? 'Nessun preferito: usa la stella accanto a un giocatore.' : 'Nessun giocatore con questi filtri.'}</div>
         ) : (
           <SortableTable
-            key={view}
-            rows={rows.map((r) => r.p)}
+            rows={found}
+            maxRows={MAX_ROWS}
+            defaultSort={{ key: 'ovr', desc: true }}
             rowKey={(p) => p.id}
             testId="prospects"
             columns={[
@@ -119,7 +118,7 @@ export function ProspectsPage() {
               { key: 'age', label: 'Età', numeric: true, sort: (p) => ageOf(p, season), render: (p) => ageOf(p, season) },
               { key: 'role', label: 'Ruolo', sort: (p) => positionOrder(p), render: (p) => <PosBadge pos={p.position} /> },
               { key: 'ovr', label: 'Livello', title: 'Stima: più scouting, più precisione', numeric: true, sort: (p) => levelOf(game, p), render: (p) => <LevelCell game={game} p={p} /> },
-              { key: 'pot', label: 'Potenziale', title: 'Stima: più scouting, più precisione', render: (p) => <PotentialCell game={game} p={p} /> },
+              { key: 'pot', label: 'Potenziale', title: 'Stima: più scouting, più precisione', numeric: true, sort: (p) => potentialOf(game, p), render: (p) => <PotentialCell game={game} p={p} /> },
               {
                 key: 'team',
                 label: 'Squadra',
@@ -136,7 +135,7 @@ export function ProspectsPage() {
               },
               { key: 'exp', label: 'Contratto', sort: (p) => (p.teamId === null ? 0 : p.contract.expiresSeason), render: (p) => (p.teamId === null ? '–' : seasonLabel(p.contract.expiresSeason)) },
               ...(view === 'altri'
-                ? [{ key: 'agent', label: 'Procuratore', render: (p: Player) => <span className="small">{rivalById(game, p.agentId)?.name ?? 'Altro'}<div className={`tiny ${otherMandateEnding(game, p) ? 't-good' : 't-bad'}`}>{otherMandateEnding(game, p) ? 'mandato in scadenza' : 'mandato in corso'}</div></span> }]
+                ? [{ key: 'agent', label: 'Procuratore', sort: (p: Player) => rivalById(game, p.agentId)?.name ?? '', render: (p: Player) => <span className="small"><RivalLink rival={rivalById(game, p.agentId)!} /><div className={`tiny ${otherMandateEnding(game, p) ? 't-good' : 't-bad'}`}>{otherMandateEnding(game, p) ? 'mandato in scadenza' : 'mandato in corso'}</div></span> }]
                 : []),
               { key: 'chance', label: 'Accetta', title: `Probabilità con commissione del ${AGENT.commissionDefault * 100}% e mandato di una stagione`, numeric: true, sort: chance, render: (p) => `${Math.round(chance(p) * 20) * 5}%` },
               { key: 'act', label: '', render: (p) => <ApproachButton player={p} small /> },

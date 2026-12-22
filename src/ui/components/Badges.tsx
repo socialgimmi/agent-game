@@ -28,6 +28,12 @@ export function LevelCell({ game, p, size }: { game: GameState; p: Player; size?
   return <RangeBadge range={e.ovr} exact={e.exact} size={size} title="Livello stimato: può essere sbagliato" />;
 }
 
+/** Middle of the estimated potential, for sorting: never the real value. */
+export function potentialOf(game: GameState, p: Player): number {
+  const { potential } = estimatePlayer(game, p);
+  return (potential.low + potential.high) / 2;
+}
+
 export function PotentialCell({ game, p }: { game: GameState; p: Player }) {
   const { potential } = estimatePlayer(game, p);
   return (
