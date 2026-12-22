@@ -1,0 +1,879 @@
+/**
+ * Data model of the game. Everything here is plain, JSON-serialisable data:
+ * the whole GameState can be stored in IndexedDB or exported to a file as is.
+ *
+ * Extension points for later features (cups, several leagues, promotion):
+ * - every fixture, match and stat line carries a `competitionId`;
+ * - competitions are a list, with a `type` and their own team list;
+ * - teams carry a `leagueId`, so several leagues can coexist.
+ */
+
+import type { RngState } from './rng';
+
+// ---------------------------------------------------------------------------
+// Players
+// ---------------------------------------------------------------------------
+
+/** Role: POR = portiere, DIF = difensore, CEN = centrocampista, ATT = attaccante. */
+export type Role = 'POR' | 'DIF' | 'CEN' | 'ATT';
+export const ROLES: readonly Role[] = ['POR', 'DIF', 'CEN', 'ATT'];
+
+/**
+ * Playing position (finer than Role). Internal ids are English to avoid
+ * clashes with Role names; Italian labels live in positions.ts:
+ * GK portiere, LB/RB terzini, CB difensore centrale, DM centrocampista
+ * difensivo, CM centrocampista centrale, AM centrocampista offensivo,
+ * LW/RW ali, ST centravanti.
+ */
+export type Position = 'GK' | 'LB' | 'CB' | 'RB' | 'DM' | 'CM' | 'AM' | 'LW' | 'RW' | 'ST';
+export const POSITIONS: readonly Position[] = ['GK', 'LB', 'CB', 'RB', 'DM', 'CM', 'AM', 'LW', 'RW', 'ST'];
+
+export type AttributeKey =
+  // Fisici
+  | 'pace' // velocità
+  | 'stamina' // resistenza
+  | 'strength' // forza
+  // Attacco
+  | 'finishing' // finalizzazione
+  | 'longShots' // tiro da fuori
+  | 'heading' // colpo di testa
+  // Tecnica e costruzione
+  | 'passing' // passaggio
+  | 'vision' // visione di gioco
+  | 'crossing' // cross
+  | 'dribbling' // dribbling
+  | 'ballControl' // controllo di palla
+  // Difesa
+  | 'tackling' // contrasto
+  | 'marking' // marcatura
+  | 'positioning' // posizione (anche del portiere)
+  // Mentale
+  | 'composure' // freddezza
+  // Portiere
+  | 'diving' // tuffo
+  | 'handling' // presa
+  | 'reflexes'; // riflessi
+
+export const ATTRIBUTE_KEYS: readonly AttributeKey[] = [
+  'pace',
+  'stamina',
+  'strength',
+  'finishing',
+  'longShots',
+  'heading',
+  'passing',
+  'vision',
+  'crossing',
+  'dribbling',
+  'ballControl',
+  'tackling',
+  'marking',
+  'positioning',
+  'composure',
+  'diving',
+  'handling',
+  'reflexes',
+];
+
+/** Attribute groups, for display. */
+export const ATTRIBUTE_GROUPS: readonly { id: string; keys: readonly AttributeKey[] }[] = [
+  { id: 'Fisico', keys: ['pace', 'stamina', 'strength'] },
+  { id: 'Attacco', keys: ['finishing', 'longShots', 'heading'] },
+  { id: 'Tecnica', keys: ['passing', 'vision', 'crossing', 'dribbling', 'ballControl'] },
+  { id: 'Difesa', keys: ['tackling', 'marking', 'positioning'] },
+  { id: 'Mentalità', keys: ['composure'] },
+  { id: 'Portiere', keys: ['diving', 'handling', 'reflexes'] },
+];
+
+/** All attributes are integers in 0-100. */
+export type Attributes = Record<AttributeKey, number>;
+
+export interface Contract {
+  /** Yearly salary, in currency units. */
+  salary: number;
+  /** Last season covered by the contract (inclusive). */
+  expiresSeason: number;
+}
+
+export interface Injury {
+  type: string;
+  /** Matches the player will still miss. */
+  matchesRemaining: number;
+}
+
+/** One stat line per player, season, competition and team. */
+export interface PlayerSeasonStats {
+  season: number;
+  competitionId: string;
+  teamId: number;
+  appearances: number;
+  starts: number;
+  minutes: number;
+  goals: number;
+  assists: number;
+  shots: number;
+  yellowCards: number;
+  redCards: number;
+  /** Goalkeepers only, but tracked for everyone for simplicity. */
+  cleanSheets: number;
+  goalsConceded: number;
+  saves: number;
+  /** Sum of match ratings (divide by appearances for the average). */
+  ratingSum: number;
+}
+
+/** Snapshot taken at the end of each season, for the player's history page. */
+export interface RatingSnapshot {
+  season: number;
+  age: number;
+  ovr: number;
+  teamId: number | null;
+}
+
+/** First team or youth academy ("Primavera"). */
+export type SquadType = 'senior' | 'youth';
+
+/** Training emphasis for youth players. */
+export type TrainingFocus = 'bilanciato' | 'tecnica' | 'tiro' | 'difesa' | 'fisico' | 'portiere';
+export const TRAINING_FOCUSES: readonly TrainingFocus[] = ['bilanciato', 'tecnica', 'tiro', 'difesa', 'fisico', 'portiere'];
+
+export interface Loan {
+  /** Club that owns the player and gets him back at the end of the loan. */
+  fromTeamId: number;
+  /** Last season of the loan (he returns when it ends). */
+  untilSeason: number;
+  /** Academy player sent out to play first-team football: he returns to the academy. */
+  youth?: boolean;
+}
+
+export interface Player {
+  id: number;
+  firstName: string;
+  lastName: string;
+  /** Fictional nationality (see generator/regions.ts). */
+  regionId: string;
+  birthYear: number;
+  /** Macro role (always the role of `position`). */
+  role: Role;
+  /** Natural playing position. */
+  position: Position;
+  /** Other positions he can play almost as well (0-2). */
+  altPositions?: Position[];
+  attrs: Attributes;
+  /** Hidden: the OVR the player can reach at his peak. Never shown in the UI. */
+  potential: number;
+  /** Team id, or null for free agents. */
+  teamId: number | null;
+  contract: Contract;
+  /** Market value, recomputed after rating changes. */
+  value: number;
+  /** 0-100, 100 = fully rested. */
+  fitness: number;
+  injury: Injury | null;
+  /** Matches left to serve for a red card or accumulated yellows. */
+  suspension: number;
+  /** Yellow cards accumulated towards the next ban in the current season. */
+  yellowAccum: number;
+  stats: PlayerSeasonStats[];
+  history: RatingSnapshot[];
+  retired: boolean;
+  retiredSeason?: number;
+  /** Season in which the player entered the game world (youth intake etc.). */
+  joinedSeason: number;
+  /** First team or youth academy. */
+  squad: SquadType;
+  /** Put on the transfer list by his club (cheaper, attracts offers). */
+  transferListed?: boolean;
+  /** Set while the player is on loan at `teamId`. */
+  loan?: Loan | null;
+  /** Youth players: training emphasis. */
+  trainingFocus?: TrainingFocus;
+  /** Career moves (transfers, loans, releases), oldest first. */
+  moves?: PlayerMove[];
+  /** National team appearances and goals. */
+  caps?: number;
+  intlGoals?: number;
+  /** Away with the national team at a mid-season tournament (not available). */
+  intlAway?: boolean;
+  /** Played a summer tournament: starts the next season a little tired. */
+  intlTired?: boolean;
+}
+
+/** One line of a player's transfer history. */
+export interface PlayerMove {
+  season: number;
+  fromTeamId: number | null;
+  toTeamId: number | null;
+  fee: number;
+  /** 'start' = loan to toTeamId, 'end' = back from loan. */
+  loan?: 'start' | 'end';
+}
+
+// ---------------------------------------------------------------------------
+// Teams and tactics
+// ---------------------------------------------------------------------------
+
+export type FormationId =
+  | '4-4-2' | '4-3-3' | '4-2-3-1' | '4-1-4-1' | '4-5-1' | '4-3-1-2' | '4-3-2-1' | '4-4-1-1' | '4-2-2-2' | '4-1-2-1-2' | '4-2-4'
+  | '3-5-2' | '3-4-3' | '3-4-1-2' | '3-4-2-1' | '3-1-4-2' | '3-2-4-1' | '3-3-3-1' | '3-3-1-3' | '3-2-5' | '3-3-4'
+  | '5-3-2' | '5-4-1' | '5-2-3' | '5-1-3-1' | '5-3-1-1';
+
+export interface Tactics {
+  formation: FormationId;
+  /**
+   * Starting XI: one player id per formation slot (same order as the slots in
+   * formations.ts), null if the slot is empty.
+   */
+  lineup: (number | null)[];
+  /** Substitutes, in order of preference. */
+  bench: number[];
+  /** If true the AI picks the lineup before each match (always on: the coach picks it). */
+  autoLineup: boolean;
+  /** Playing style used by the coach in the last match (his own, adapted to the squad). */
+  style?: CoachStyle;
+}
+
+// ---------------------------------------------------------------------------
+// Coaches
+// ---------------------------------------------------------------------------
+
+/** Playing styles: each one strengthens some team units and suits some player profiles. */
+export type CoachStyle = 'equilibrato' | 'offensivo' | 'difensivo' | 'possesso' | 'contropiede' | 'pressing';
+export const COACH_STYLES: readonly CoachStyle[] = ['equilibrato', 'offensivo', 'difensivo', 'possesso', 'contropiede', 'pressing'];
+
+/**
+ * Coach attributes (1-100): tattica (match effect), motivazione (match
+ * effect), preparazione atletica (recovery, injuries), sviluppo giovani
+ * (growth of young players), disciplina (cards), adattabilità (how much he
+ * adapts formation and style to the squad instead of imposing his own).
+ */
+export type CoachAttributeKey = 'tactics' | 'motivation' | 'fitness' | 'youth' | 'discipline' | 'adaptability';
+export const COACH_ATTRIBUTE_KEYS: readonly CoachAttributeKey[] = ['tactics', 'motivation', 'fitness', 'youth', 'discipline', 'adaptability'];
+
+/** One season (or part of it) of a coach at a club. */
+export interface CoachSpell {
+  season: number;
+  teamId: number;
+  leagueId: string;
+  /** Final league position (unknown for spells cut short). */
+  position?: number;
+  size?: number;
+  /** League matches managed and points won. */
+  played: number;
+  points: number;
+  /** Took over during the season. */
+  midSeason?: boolean;
+  /** Left during the season (sacked or moved). */
+  left?: 'esonerato' | 'dimesso' | 'scadenza';
+}
+
+export interface Coach {
+  id: number;
+  firstName: string;
+  lastName: string;
+  regionId: string;
+  birthYear: number;
+  attrs: Record<CoachAttributeKey, number>;
+  /** 0-100: how wanted he is (clubs, salary demands). */
+  reputation: number;
+  style: CoachStyle;
+  /** Favourite formations (1-3), the first is his preferred one. */
+  formations: FormationId[];
+  /** Club, or null when free. */
+  teamId: number | null;
+  contract: Contract;
+  retired: boolean;
+  /** Caretaker from the youth staff, appointed after a sacking. */
+  interim?: boolean;
+  career: CoachSpell[];
+  trophies: { season: number; name: string; teamId: number }[];
+}
+
+/** Income and expenses of one season, all positive numbers. */
+export interface Ledger {
+  tickets: number;
+  /** European prize money (participation, results, rounds reached). */
+  uefa: number;
+  /** Financial fair play fines. */
+  fines: number;
+  seasonTickets: number;
+  merch: number;
+  tv: number;
+  sponsor: number;
+  prizes: number;
+  transfersIn: number;
+  loanIn: number;
+  wages: number;
+  maintenance: number;
+  youth: number;
+  training: number;
+  interest: number;
+  loanRepaid: number;
+  investments: number;
+  transfersOut: number;
+  homeGames: number;
+  /** Total spectators of the home games. */
+  attendance: number;
+  /** Coach wages, severance and compensation paid for coaches. */
+  staff?: number;
+  /** Compensation received for coaches who left. */
+  staffIn?: number;
+  /** National cup: gate receipts and prize money. */
+  cup?: number;
+}
+
+export interface TeamFinances {
+  /** Cash in hand: transfers are paid from here, income and wages flow in and out. */
+  cash: number;
+  /** Maximum total of yearly salaries allowed by the board. */
+  wageBudget: number;
+  /** Supporter base: drives attendance and merchandising. */
+  fans: number;
+  stadiumCapacity: number;
+  /** Expansion under construction: extra seats available from `readySeason`. */
+  stadiumExpansion: { seats: number; readySeason: number } | null;
+  /** Average ticket price. */
+  ticketPrice: number;
+  /** Merchandising (club shops, online store): level 1-5. */
+  merchLevel: number;
+  /** Youth academy facilities: level 1-5. */
+  youthLevel: number;
+  /** Training centre (recovery, fewer injuries): level 1-5. */
+  trainingLevel: number;
+  /** Season-ticket price and holders for the current season. */
+  seasonTicketPrice: number;
+  seasonTicketHolders: number;
+  /** Main sponsor contract and the offers on the table (off-season). */
+  sponsor: SponsorDeal | null;
+  sponsorOffers: SponsorDeal[];
+  /** Bank loan being repaid. */
+  bankLoan: BankLoan | null;
+  /** Extra TV money for a recently relegated club. */
+  parachute: number;
+  ledger: Ledger;
+  lastLedger: Ledger | null;
+  /** TV rights of the current season (league distribution: equal share, merit, history). */
+  tvDeal?: number;
+  /** European income expected this season (for the board's budgets). */
+  euroExpected?: number;
+  /** Share of expected revenue the club gives to wages (board default 0.95 of operating margin). */
+  wageShare?: number;
+  /** Season-by-season accounts (most recent last). */
+  years?: FinanceYear[];
+}
+
+/** Summary of one season's accounts. */
+export interface FinanceYear {
+  season: number;
+  revenue: number;
+  expenses: number;
+  wages: number;
+  transfersIn: number;
+  transfersOut: number;
+  cashEnd: number;
+  /** Wages / operating revenue. */
+  wageRatio: number;
+  /** Fine paid for breaking the financial fair play rules (0 = none). */
+  fine: number;
+}
+
+export interface SponsorDeal {
+  name: string;
+  /** Guaranteed money per season. */
+  perSeason: number;
+  /** Bonus if the club finishes at or above `bonusPosition`. */
+  bonus: number;
+  bonusPosition: number;
+  /** Last season covered. */
+  untilSeason: number;
+}
+
+export interface BankLoan {
+  principal: number;
+  /** Amount still to repay (principal). */
+  remaining: number;
+  /** Yearly interest rate on the remaining amount. */
+  rate: number;
+  /** Principal repaid at every matchday. */
+  perDay: number;
+}
+
+/** Crest layout, drawn with the club colours. */
+export type CrestPattern = 'plain' | 'stripes' | 'halves' | 'hoops' | 'sash' | 'cross';
+
+export interface Team {
+  id: number;
+  name: string;
+  city: string;
+  abbrev: string;
+  /** Primary and secondary colour (CSS). */
+  colors: [string, string];
+  leagueId: string;
+  /** 0-100: drives budget and, for CPU teams, ambitions. */
+  reputation: number;
+  /** 1 = top club ... 4 = small club within its league at creation. */
+  tier: number;
+  crest: CrestPattern;
+  /** Long-term reputation the club tends to return to. */
+  baseReputation: number;
+  /** Group within a league split in groups (Serie C), else null. */
+  group: string | null;
+  /** Italian zone used to form the Serie C groups. */
+  zone?: 'N' | 'C' | 'S';
+  finances: TeamFinances;
+  tactics: Tactics;
+  /** Results of the last seasons (most recent last), for TV money, budgets and European seeding. */
+  record?: TeamSeasonRecord[];
+  /** First-team training plan. */
+  training?: TeamTraining;
+  /** Formation familiarity ("affiatamento"), 0-100 per formation used. */
+  familiarity?: Partial<Record<FormationId, number>>;
+  /** Youth scouting preferences. */
+  scouting?: YouthScouting;
+  /** Head coach (every club always has one, possibly a caretaker). */
+  coachId?: number | null;
+}
+
+export type TrainingIntensity = 'bassa' | 'normale' | 'alta';
+export type TeamTrainingFocus = 'bilanciato' | 'attacco' | 'difesa' | 'possesso' | 'fisico' | 'tattica';
+export const TRAINING_INTENSITIES: readonly TrainingIntensity[] = ['bassa', 'normale', 'alta'];
+export const TEAM_TRAINING_FOCUSES: readonly TeamTrainingFocus[] = ['bilanciato', 'attacco', 'difesa', 'possesso', 'fisico', 'tattica'];
+
+export interface TeamTraining {
+  intensity: TrainingIntensity;
+  focus: TeamTrainingFocus;
+}
+
+export interface YouthScouting {
+  /** Country scouted ('any' = everywhere, weighted to the home country). */
+  regionId: string;
+  /** Role looked for ('any' = all). */
+  role: Role | 'any';
+}
+
+/** How far a club went in a European competition. */
+export type EuroStage = 'lp' | 'po' | 'r16' | 'qf' | 'sf' | 'f';
+export const EURO_STAGES: readonly EuroStage[] = ['lp', 'po', 'r16', 'qf', 'sf', 'f'];
+
+export interface TeamSeasonRecord {
+  season: number;
+  leagueId: string;
+  level: number;
+  position: number;
+  size: number;
+  /** European competition played and last stage reached ('w' = won). */
+  euro?: { compId: string; stage: EuroStage | 'w'; points: number };
+}
+
+// ---------------------------------------------------------------------------
+// Competitions, fixtures, matches
+// ---------------------------------------------------------------------------
+
+export type CompetitionType = 'league' | 'cup' | 'europe';
+
+export interface Competition {
+  id: string;
+  name: string;
+  type: CompetitionType;
+  season: number;
+  teamIds: number[];
+  /** National cups: country and first-round bracket (pairs; null = bye). */
+  country?: string;
+  bracket?: (number | null)[];
+}
+
+export interface Fixture {
+  id: number;
+  competitionId: string;
+  season: number;
+  /** 1-based round ("giornata") of its competition. */
+  round: number;
+  /** Global matchday shared by all leagues (x.5 = midweek, European nights). */
+  day: number;
+  homeId: number;
+  awayId: number;
+  /** Set once the match is played. */
+  result: { homeGoals: number; awayGoals: number } | null;
+  /** European competitions: phase ('lp' = league phase) and knockout tie. */
+  stage?: EuroStage;
+  /** Knockout ties: 0-based index of the tie in its stage, and leg (1 or 2; finals have no leg). */
+  tie?: number;
+  leg?: 1 | 2;
+  /** Neutral venue (finals). */
+  neutral?: boolean;
+  /** Penalty shoot-out [home, away] that decided the tie. */
+  shootout?: [number, number];
+  /** National cups: round index (0 = first round), counted from the final backwards via cupRoundName. */
+  cupRound?: number;
+}
+
+export type MatchEventType =
+  | 'goal'
+  | 'ownGoal'
+  | 'penaltyGoal'
+  | 'shotSaved'
+  | 'shotWide'
+  | 'shotBlocked'
+  | 'yellow'
+  | 'red'
+  | 'injury'
+  | 'sub';
+
+export interface MatchEvent {
+  /** Minute of play (45 or 90 during added time, see `added`). */
+  minute: number;
+  /** Minutes of added time (shown as 90+2). */
+  added?: number;
+  type: MatchEventType;
+  teamId: number;
+  playerId: number;
+  /** Assist for goals, incoming player for substitutions. */
+  otherPlayerId?: number;
+  /** Score after the event [home, away] (useful for the replay). */
+  score?: [number, number];
+  /** Injuries: type and matches missed. */
+  injury?: Injury;
+  /** Red card from a second yellow. */
+  secondYellow?: boolean;
+}
+
+export interface TeamMatchStats {
+  goals: number;
+  shots: number;
+  shotsOnTarget: number;
+  /** 0-100. */
+  possession: number;
+  yellowCards: number;
+  redCards: number;
+}
+
+export interface PlayerMatchLine {
+  playerId: number;
+  teamId: number;
+  /** Role of the slot he played in (his first slot if moved). */
+  role: Role;
+  /** Position of that slot. */
+  pos?: Position;
+  started: boolean;
+  minutes: number;
+  goals: number;
+  assists: number;
+  shots: number;
+  saves: number;
+  /** Goals conceded by his team while he was on the pitch. */
+  goalsConceded: number;
+  yellow: number;
+  red: number;
+  /** Match rating, 1-10. */
+  rating: number;
+}
+
+export interface MatchResult {
+  fixtureId: number;
+  competitionId: string;
+  season: number;
+  round: number;
+  homeId: number;
+  awayId: number;
+  homeGoals: number;
+  awayGoals: number;
+  events: MatchEvent[];
+  home: TeamMatchStats;
+  away: TeamMatchStats;
+  players: PlayerMatchLine[];
+}
+
+export interface StandingRow {
+  teamId: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  points: number;
+  /** Last results, most recent last: 'W' | 'D' | 'L'. */
+  form: ('W' | 'D' | 'L')[];
+}
+
+// ---------------------------------------------------------------------------
+// History and save
+// ---------------------------------------------------------------------------
+
+export interface SeasonAwards {
+  championId: number;
+  topScorer: { playerId: number; teamId: number; goals: number } | null;
+  bestPlayer: { playerId: number; teamId: number } | null;
+}
+
+export interface PlayoffTie {
+  round: string;
+  homeId: number;
+  awayId: number;
+  /** Scores of each leg [home team goals, away team goals] from the home team's point of view. */
+  legs: [number, number][];
+  winnerId: number;
+  note?: string;
+}
+
+export interface PlayoffRecord {
+  name: string;
+  leagueId: string;
+  ties: PlayoffTie[];
+  winnerId: number;
+  /** What the winner gets (promotion, staying up...). */
+  outcome: string;
+}
+
+export interface SeasonSummary {
+  season: number;
+  competitionId: string;
+  leagueId: string;
+  awards: SeasonAwards;
+  table: StandingRow[];
+  userTeamId: number;
+  promoted: number[];
+  relegated: number[];
+  playoffs: PlayoffRecord[];
+}
+
+export interface TransferRecord {
+  season: number;
+  playerId: number;
+  fromTeamId: number | null;
+  toTeamId: number | null;
+  fee: number;
+  /** A loan (toTeamId borrows the player from fromTeamId), or its end. */
+  loan?: 'start' | 'end';
+}
+
+export type OfferKind = 'transfer' | 'loan' | 'renewal' | 'free';
+export type OfferStatus = 'pending' | 'countered' | 'accepted' | 'rejected' | 'expired' | 'withdrawn';
+
+/**
+ * A transfer negotiation. `buyerId` wants `playerId`, owned by `sellerId`.
+ * Offers involving the user (as buyer or seller) are kept for the inbox;
+ * CPU-to-CPU deals are concluded immediately and not stored here.
+ */
+export interface TransferOffer {
+  id: number;
+  season: number;
+  kind: OfferKind;
+  playerId: number;
+  buyerId: number;
+  sellerId: number;
+  fee: number;
+  /** Yearly salary offered to the player (transfers). */
+  salary: number;
+  status: OfferStatus;
+  /** Price asked back by the other side. */
+  counterFee?: number;
+  /** A CPU club offering one of its players to the user. */
+  proposal?: boolean;
+  /** Market "day" counter when it was made; pending offers expire after a few. */
+  day: number;
+  /** Short explanation shown in the inbox (why rejected, etc.). */
+  note?: string;
+  /** Contract length proposed (transfers and renewals). */
+  years?: number;
+  /** Hidden: the other side's walk-away price (minimum to sell, maximum to buy). */
+  reserve?: number;
+  /** Hidden: the player's minimum acceptable salary. */
+  salaryReserve?: number;
+  /** Salary the player currently asks (shown). */
+  salaryAsk?: number;
+  /** Hidden: how many more rounds of haggling they accept. */
+  patience?: number;
+  /** Rounds of negotiation so far. */
+  rounds?: number;
+}
+
+export type SeasonPhase = 'regular' | 'seasonOver' | 'offseason';
+
+export type NewsKind = 'award' | 'retirement' | 'transfer' | 'contract' | 'youth' | 'progression' | 'info' | 'finance' | 'offer' | 'coach';
+
+/** A line of the club news feed (end of season summary, market moves...). */
+export interface NewsItem {
+  season: number;
+  kind: NewsKind;
+  text: string;
+  /** Teams and players involved (used to filter and link). */
+  teamIds?: number[];
+  playerIds?: number[];
+}
+
+export interface GameMeta {
+  /** Save format version, for future migrations. */
+  version: number;
+  saveId: string;
+  saveName: string;
+  managerName: string;
+  userTeamId: number;
+  seed: string;
+  season: number;
+  phase: SeasonPhase;
+  /** Market days elapsed (rounds in the season, market days in the off-season). */
+  marketDay: number;
+  createdAt: number;
+  updatedAt: number;
+  /**
+   * Incremented on every save. Several browser tabs can play the same save:
+   * a tab whose copy is older than the stored revision reloads it first.
+   */
+  revision?: number;
+}
+
+export interface GameState {
+  meta: GameMeta;
+  rngState: RngState;
+  teams: Team[];
+  players: Record<number, Player>;
+  nextPlayerId: number;
+  competitions: Competition[];
+  fixtures: Fixture[];
+  /** Results of the current season, keyed by fixture id. */
+  results: Record<number, MatchResult>;
+  history: SeasonSummary[];
+  transfers: TransferRecord[];
+  news: NewsItem[];
+  offers: TransferOffer[];
+  nextOfferId: number;
+  /** Players the user is following. */
+  shortlist: number[];
+  /** Past European competitions (most recent last). */
+  europe: EuroSummary[];
+  /** National teams, their matches and tournaments. */
+  intl: IntlState;
+  /** Coaches (employed, free and retired). */
+  coaches: Record<number, Coach>;
+  nextCoachId: number;
+  /** Past national cups (most recent last). */
+  cups: CupSummary[];
+  /** End-of-season reviews (most recent last). */
+  reviews: SeasonReview[];
+  /** Trophies won by the user's club waiting to be celebrated in the UI. */
+  celebrations: Celebration[];
+}
+
+/** Final record of one national cup. */
+export interface CupSummary {
+  season: number;
+  compId: string;
+  country: string;
+  name: string;
+  winnerId: number;
+  runnerUpId: number;
+  /** Ties from the first round to the final. */
+  ties: PlayoffTie[];
+  topScorer: { playerId: number; teamId: number; goals: number } | null;
+}
+
+/** A trophy to celebrate (user's club). */
+export interface Celebration {
+  id: number;
+  season: number;
+  kind: 'league' | 'cup' | 'europe';
+  name: string;
+  teamId: number;
+  /** Already shown to the user. */
+  shown?: boolean;
+}
+
+/** End-of-season review: every winner and the user's season. */
+export interface SeasonReview {
+  season: number;
+  leagues: { leagueId: string; competitionId: string; name: string; championId: number; runnerUpId: number | null; topScorer: SeasonAwards['topScorer'] }[];
+  cups: { compId: string; name: string; winnerId: number; runnerUpId: number }[];
+  europe: { compId: string; name: string; winnerId: number; runnerUpId: number }[];
+  intl: { id: string; name: string; winnerId: string; runnerUpId: string }[];
+  user: {
+    teamId: number;
+    competitionId: string;
+    leagueName: string;
+    position: number;
+    size: number;
+    won: number;
+    drawn: number;
+    lost: number;
+    goalsFor: number;
+    goalsAgainst: number;
+    points: number;
+    outcome: string;
+    cup: string | null;
+    europe: string | null;
+    trophies: string[];
+    topScorer: { playerId: number; goals: number } | null;
+    bestPlayer: { playerId: number; rating: number } | null;
+    coachId: number | null;
+    revenue: number;
+    expenses: number;
+    cashEnd: number;
+    arrivals: number;
+    departures: number;
+  };
+}
+
+/** Final record of one European competition. */
+export interface EuroSummary {
+  season: number;
+  compId: string;
+  winnerId: number;
+  runnerUpId: number;
+  /** League phase table. */
+  table: StandingRow[];
+  /** Knockout ties, in bracket order (playoff, round of 16, quarters, semis, final). */
+  ties: PlayoffTie[];
+  topScorer: { playerId: number; teamId: number; goals: number } | null;
+}
+
+// ---------------------------------------------------------------------------
+// National teams (CPU only)
+// ---------------------------------------------------------------------------
+
+export interface IntlMatch {
+  id: number;
+  /** 'friendly', qualifiers ('wcq', 'eurq') or a tournament id ('wc', 'euro', 'copa', 'afcon'). */
+  compId: string;
+  season: number;
+  /** Group label for group matches; knockout stage name otherwise ('QF', 'SF', 'F'...). */
+  stage: string;
+  homeId: string;
+  awayId: string;
+  homeGoals: number;
+  awayGoals: number;
+  pens?: [number, number];
+  neutral?: boolean;
+  /** Goal scorers (player ids, one entry per goal) of each side. */
+  homeScorers: number[];
+  awayScorers: number[];
+}
+
+export interface IntlTournament {
+  id: string;
+  season: number;
+  name: string;
+  hostId: string;
+  groups: { name: string; teams: string[] }[];
+  winnerId: string;
+  runnerUpId: string;
+  topScorer: { playerId: number; nationId: string; goals: number } | null;
+}
+
+export interface NationState {
+  id: string;
+  /** Elo-like strength rating, updated after every match. */
+  elo: number;
+  /** Players of the last call-up. */
+  squad: number[];
+  titles: { compId: string; season: number }[];
+}
+
+export interface IntlState {
+  nations: Record<string, NationState>;
+  /** Matches of the current and previous season. */
+  matches: IntlMatch[];
+  tournaments: IntlTournament[];
+  /** Qualifying groups (current and previous season). */
+  qualifiers: { compId: string; season: number; groups: { name: string; teams: string[] }[] }[];
+  nextMatchId: number;
+}

@@ -1,0 +1,42 @@
+import type { GameState, Player, Team } from '../../engine/types';
+import { fullName, shortName } from '../format';
+import { href } from '../router';
+import { Crest } from './Crest';
+import { Face } from './Face';
+import { Flag } from './Flag';
+
+export function TeamLink({ team, short, size = 22, plain }: { team: Team; short?: boolean; size?: number; plain?: boolean }) {
+  const content = (
+    <>
+      <Crest team={team} size={size} />
+      <span>{short ? team.abbrev : team.name}</span>
+    </>
+  );
+  if (plain) return <span className="team-link">{content}</span>;
+  return (
+    <a href={href(`/squadra/${team.id}`)} className="team-link">
+      {content}
+    </a>
+  );
+}
+
+export function PlayerLink({ player, short }: { player: Player; short?: boolean }) {
+  return <a href={href(`/giocatore/${player.id}`)}>{short ? shortName(player) : fullName(player)}</a>;
+}
+
+/** Face + name + flag (+ optional subtitle): the standard player cell in tables. */
+export function PlayerCell({ game, player, sub, size = 34, short }: { game: GameState; player: Player; sub?: React.ReactNode; size?: number; short?: boolean }) {
+  const team = player.teamId !== null ? game.teams[player.teamId] : null;
+  return (
+    <span className="player-cell">
+      <Face player={player} season={game.meta.season} colors={team?.colors} size={size} />
+      <span className="pc-name">
+        <PlayerLink player={player} short={short} />
+        <span className="pc-sub">
+          <Flag regionId={player.regionId} size={15} />
+          {sub}
+        </span>
+      </span>
+    </span>
+  );
+}
