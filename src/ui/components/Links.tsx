@@ -1,3 +1,6 @@
+import { Star } from 'lucide-react';
+import { toggleShortlist } from '../../engine/agent/recruit';
+import { useGame, useGameStore } from '../../store/gameStore';
 import type { GameState, Player, Rival, Team } from '../../engine/types';
 import { fullName, shortName } from '../format';
 import { href } from '../router';
@@ -22,6 +25,18 @@ export function TeamLink({ team, short, size = 22, plain }: { team: Team; short?
 
 export function PlayerLink({ player, short }: { player: Player; short?: boolean }) {
   return <a href={href(`/giocatore/${player.id}`)}>{short ? shortName(player) : fullName(player)}</a>;
+}
+
+/** Adds a player to the followed ones, or removes him. */
+export function StarButton({ player }: { player: Player }) {
+  const game = useGame();
+  const mutate = useGameStore((s) => s.mutate);
+  const on = game.shortlist.includes(player.id);
+  return (
+    <button className="icon-btn btn-ghost" onClick={() => void mutate((g) => toggleShortlist(g, player.id))} aria-label="Preferito" aria-pressed={on} title={on ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'} data-testid="star">
+      <Star size={16} fill={on ? 'var(--gold)' : 'none'} color={on ? 'var(--gold)' : 'currentColor'} />
+    </button>
+  );
 }
 
 /** Agent and agency, linked to their profile. */

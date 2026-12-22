@@ -13,7 +13,7 @@ import { replenishSquad } from '../market/squad';
 import { isWindowOpen } from '../market/window';
 import { ageOf, marketValue, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import { Rng } from '../rng';
-import type { ContractOffer, ContractOfferKind, GameState, OfferTerms, Player, SquadRole } from '../types';
+import { SQUAD_ROLES, type ContractOffer, type ContractOfferKind, type GameState, type OfferTerms, type Player, type SquadRole } from '../types';
 import { book, changeTrust, gainReputation, isClient, isLocalClub, levelIn, mandateOf, practise, sendMessage, skillOf, countAction, limitObstacle, teamCountryOf, worksIn } from './agent';
 import { directorOf, relationOf, remember } from './directors';
 import { changeMorale, isHomeClub, personalityOf } from './people';
@@ -45,6 +45,14 @@ export function squadRoleAt(state: GameState, p: Player, teamId: number): SquadR
   const better = squadOf(state, teamId).filter((x) => x.role === p.role && x.id !== p.id && playerOvr(x) >= playerOvr(p)).length;
   const starters = GENERATION.startersPerRole[p.role];
   return better < starters ? 'titolare' : better < starters * 2 ? 'rotazione' : 'riserva';
+}
+
+/** Place the player expects at his club: the one agreed in the contract, if better than what he would have anyway. */
+export function expectedRole(state: GameState, p: Player): SquadRole | null {
+  if (p.teamId === null || p.squad === 'youth') return null;
+  const natural = squadRoleAt(state, p, p.teamId);
+  const agreed = p.loan ? undefined : p.contract.role;
+  return agreed && SQUAD_ROLES.indexOf(agreed) > SQUAD_ROLES.indexOf(natural) ? agreed : natural;
 }
 
 /** Salary the player considers fair at a club (his request). */
@@ -118,7 +126,7 @@ export function loanClubs(state: GameState, p: Player): { clubId: number; weight
   const a = state.agent;
   const now = absoluteWeek(state);
   const reach = reachByCountry(a);
-  const order: SquadRole[] = ['riserva', 'rotazione', 'titolare'];
+  const order = SQUAD_ROLES;
   const current = p.squad === 'youth' ? 0 : order.indexOf(squadRoleAt(state, p, p.teamId!));
   const heard = new Set(a.offers.filter((o) => o.playerId === p.id && (o.status === 'pending' || now - o.week < AGENT.approach.cooldownWeeks)).map((o) => o.clubId));
   const slack = state.meta.phase === 'offseason' ? 2 : 0;
@@ -150,6 +158,7 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
   const salary = roundMoney(Math.min(maxSalary, Math.max(own && kind !== 'firstPro' ? p.contract.salary * 0.9 : 0, fair * rng.float(O.first[0], O.first[1]))));
   if (salary < fair * 0.6) return null;
   const T = TALKS.opening;
+  const role = squadRoleAt(state, p, clubId);
   const terms: OfferTerms = {
     salary,
     years: rng.int(1, maxContractYears(state, p)),
@@ -158,9 +167,10 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
     clause: 0,
     sellOn: 0,
     agentFee: isMinor(state, p) || !mandateOf(state, p.id)?.commission ? 0 : roundMoney(salary * T.agentFee),
+    squadRole: role,
   };
   const value = marketValue(playerOvr(p), p.potential, ageOf(p, state.meta.season), valueFactor(playerEcon(state, clubId)));
-  const cost = packageCost({ value }, terms);
+  const cost = packageCost({ value, naturalRole: role }, terms);
   const maxCost = Math.max(cost, maxSalary);
   const offer: ContractOffer = {
     ...terms,
@@ -172,7 +182,7 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
     expiresWeek: absoluteWeek(state) + O.lifetimeWeeks,
     fee,
     value,
-    squadRole: squadRoleAt(state, p, clubId),
+    naturalRole: role,
     status: 'pending',
     maxCost,
     tolerance: cost + (maxCost - cost) * TALKS.openingTolerance,
@@ -196,6 +206,7 @@ export function makeOffer(state: GameState, p: Player, clubId: number, kind: Con
 
 /** A club asks for a client on loan until the end of the season: his contract does not change. */
 export function makeLoanOffer(state: GameState, p: Player, clubId: number): ContractOffer {
+  const role = squadRoleAt(state, p, clubId);
   const a = state.agent;
   const now = absoluteWeek(state);
   const paid = !isMinor(state, p) && (mandateOf(state, p.id)?.commission ?? 0) > 0;
@@ -203,7 +214,7 @@ export function makeLoanOffer(state: GameState, p: Player, clubId: number): Cont
   const offer: ContractOffer = {
     id: a.nextId++, kind: 'loan', playerId: p.id, clubId, week: now, expiresWeek: now + AGENT.offers.lifetimeWeeks,
     salary: p.contract.salary, years: 1, signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee,
-    fee: 0, value: p.value, squadRole: squadRoleAt(state, p, clubId), status: 'pending', maxCost: 0, tolerance: 0, patience: 0, rounds: 0, log: [],
+    fee: 0, value: p.value, squadRole: role, naturalRole: role, status: 'pending', maxCost: 0, tolerance: 0, patience: 0, rounds: 0, log: [],
   };
   a.offers.push(offer);
   sendMessage(state, {
@@ -496,6 +507,8 @@ export function signOffer(state: GameState, offerId: number, declared = false): 
   if (o.kind !== 'loan') {
     if (o.clause > 0) p.contract.clause = o.clause;
     else delete p.contract.clause;
+    if (o.squadRole !== o.naturalRole) p.contract.role = o.squadRole;
+    else delete p.contract.role;
   }
   const double = isDoubleMandate(state, o);
   const crowded = own ? [] : sameRoleClients(state, p, team.id);

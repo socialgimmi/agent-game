@@ -12,7 +12,7 @@ import { useGame } from '../../store/gameStore';
 import { act } from '../components/act';
 import { ApproachButton } from '../components/AgentActions';
 import { LevelCell, levelOf, PosBadge, PotentialCell, potentialOf } from '../components/Badges';
-import { PlayerCell, TeamLink } from '../components/Links';
+import { PlayerCell, StarButton, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
 import { SortableTable } from '../components/SortableTable';
 import { euro, regionName, weekLabel } from '../format';
@@ -179,6 +179,7 @@ export function ScoutingPage() {
             rowKey={(p) => p.id}
             testId="notes"
             columns={[
+              { key: 'star', label: '', render: (p) => (isClient(p) ? null : <StarButton player={p} />) },
               { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} sub={<span>{ageOf(p, season)} anni</span>} /> },
               { key: 'role', label: 'Ruolo', render: (p) => <PosBadge pos={p.position} /> },
               { key: 'ovr', label: 'Livello', numeric: true, sort: (p) => levelOf(game, p), render: (p) => <LevelCell game={game} p={p} /> },

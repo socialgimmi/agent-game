@@ -7,7 +7,7 @@
  * `npm test`: the statistical test checks that results stay realistic.
  */
 
-import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, FormationId, InterviewTone, MilestoneId, Position, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, StaffRole } from './types';
+import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, FormationId, InterviewTone, MilestoneId, Position, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, SquadRole, StaffRole } from './types';
 
 // ---------------------------------------------------------------------------
 // League and world generation
@@ -246,6 +246,8 @@ export const LINEUP = {
    * players. 0.02 = 2%.
    */
   continuityBonus: 0.02,
+  /** Bonus for players whose contract promises a place above the natural one: it helps, it does not guarantee. */
+  promisedRole: { titolare: 0.12, rotazione: 0.05, riserva: 0 } as Record<SquadRole, number>,
 };
 
 // ---------------------------------------------------------------------------
@@ -971,6 +973,7 @@ export const AGENT = {
   ageMax: 60,
   /** Every background starts from these skills, cash and reputation, plus its own bonuses. */
   baseSkill: 20,
+  agencyNameMax: 32,
   baseCash: 15_000,
   baseReputation: 2,
   backgrounds: {
@@ -1133,6 +1136,8 @@ export const TALKS = {
   /** Highest cost factor of a clause, and lowest clause a club discusses (× market value). */
   clauseMaxFactor: 3,
   clauseMin: 1,
+  /** Yearly cost for the club of a place in the squad above the one it had in mind, by steps (share of the salary). */
+  roleCost: [0, 0.07, 0.2],
   sellOnMax: 0.1,
   /** Highest one-off payments, as shares of the yearly salary. */
   signingMax: 1,

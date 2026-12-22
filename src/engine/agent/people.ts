@@ -7,7 +7,7 @@ import { Rng } from '../rng';
 import type { AgentEvent, AgentEventKind, ClientPromise, FamilyWish, GameState, Mandate, Personality, Player, Priority, PromiseKind } from '../types';
 import { book, changeTrust, gainReputation, mandateOf, practise, sendMessage, skillOf, teamCountryOf } from './agent';
 import { relationOf, remember } from './directors';
-import { fairSalary, justMoved, squadRoleAt } from './offers';
+import { expectedRole, fairSalary, justMoved } from './offers';
 import { tripCost, type Outcome } from './recruit';
 import { changeConduct, crisisEventInfo, crisisIgnored, resolveCrisis } from './media';
 import { resolveRival, rivalEventInfo } from './rivals';
@@ -400,7 +400,7 @@ export function peopleWeek(state: GameState, rng: Rng): void {
     const matches = total - m.seen.matches;
     const started = Math.min(matches, starts - m.seen.starts);
     m.seen = { season, teamId: p.teamId, matches: total, starts };
-    const role = p.teamId === null || p.squad === 'youth' ? null : squadRoleAt(state, p, p.teamId);
+    const role = expectedRole(state, p);
     if (p.teamId === null) changeMorale(m, M.noClub);
     else if (matches > 0 && role) {
       const k = who.priority === 'minutaggio' ? M.minutesFactor : 1;

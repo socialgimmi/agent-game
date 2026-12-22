@@ -23,6 +23,8 @@ export interface NewAgentOptions {
   regionId: string;
   country: string;
   city: string;
+  /** Name of the agency (empty: made from the surname). */
+  agency?: string;
   background: AgentBackground;
 }
 
@@ -45,6 +47,22 @@ export function startingProfile(background: AgentBackground): { skills: Record<A
   return { skills, cash: AGENT.baseCash + b.cash, reputation: AGENT.baseReputation + b.reputation };
 }
 
+export function defaultAgencyName(lastName: string): string {
+  return `Agenzia ${lastName}`.slice(0, AGENT.agencyNameMax);
+}
+
+function cleanAgencyName(name: string | undefined): string {
+  return (name ?? '').replace(/\s+/g, ' ').trim().slice(0, AGENT.agencyNameMax).trim();
+}
+
+/** Changes the name of the agency. */
+export function renameAgency(state: GameState, name: string): { ok: true; message: string } | { ok: false; reason: string } {
+  const clean = cleanAgencyName(name);
+  if (!clean) return { ok: false, reason: 'Scrivi un nome per l’agenzia.' };
+  state.agent.agency = clean;
+  return { ok: true, message: `La tua agenzia ora si chiama ${clean}.` };
+}
+
 export function createAgent(opts: NewAgentOptions, season: number): AgentState {
   const country = AGENT.cities[opts.country] ? opts.country : 'it';
   const cities = AGENT.cities[country].map(([name]) => name);
@@ -56,6 +74,7 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     regionId: opts.regionId,
     country,
     city: cities.includes(opts.city) ? opts.city : cities[0],
+    agency: cleanAgencyName(opts.agency) || defaultAgencyName(opts.lastName.trim() || DEFAULT_AGENT.lastName),
     background: opts.background,
     skills: start.skills,
     reputation: start.reputation,

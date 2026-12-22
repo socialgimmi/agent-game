@@ -234,7 +234,7 @@ describe('federation', () => {
     const m = takeClient(g, p);
     const club = p.teamId!;
     const salary = Math.max(1_000, p.contract.salary);
-    const offer = { salary, years: 1, signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee: Math.round(salary * 0.2), id: 9_999, kind: 'renewal', playerId: p.id, clubId: club, week: absoluteWeek(g), expiresWeek: absoluteWeek(g) + 3, fee: 0, value: p.value, squadRole: 'titolare', status: 'pending', maxCost: 1e9, tolerance: 1e9, patience: 3, rounds: 0, log: [] } as ContractOffer;
+    const offer = { salary, years: 1, signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee: Math.round(salary * 0.2), id: 9_999, kind: 'renewal', playerId: p.id, clubId: club, week: absoluteWeek(g), expiresWeek: absoluteWeek(g) + 3, fee: 0, value: p.value, squadRole: 'titolare', naturalRole: 'titolare', status: 'pending', maxCost: 1e9, tolerance: 1e9, patience: 3, rounds: 0, log: [] } as ContractOffer;
     offer.salary = salary * 3;
     offer.agentFee = offer.salary * 0.2;
     g.agent.offers.push(offer);

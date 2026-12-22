@@ -1,18 +1,18 @@
-import { Search, Star } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { AGENT, LIMITS } from '../../engine/config';
 import { actionsLeft, agentLevel, isLocalClub, worksIn } from '../../engine/agent/agent';
-import { approachChance, isWithinReach, playerCountry, toggleShortlist } from '../../engine/agent/recruit';
+import { approachChance, isWithinReach, playerCountry } from '../../engine/agent/recruit';
 import { hasOtherAgent, otherMandateEnding, rivalById } from '../../engine/agent/rivals';
 import { REGION_BY_ID } from '../../engine/generator/regions';
 import { activeLeagues } from '../../engine/league/game';
 import { LEAGUE_BY_ID } from '../../engine/leagues/leagues';
 import { ageOf } from '../../engine/ratings';
 import type { Player } from '../../engine/types';
-import { useGame, useGameStore } from '../../store/gameStore';
+import { useGame } from '../../store/gameStore';
 import { ApproachButton } from '../components/AgentActions';
 import { LevelCell, levelOf, PosBadge, PotentialCell, potentialOf } from '../components/Badges';
-import { PlayerCell, RivalLink, TeamLink } from '../components/Links';
+import { PlayerCell, RivalLink, StarButton, TeamLink } from '../components/Links';
 import { PageHead, Tabs } from '../components/Page';
 import { matchesPosition, PositionFilter, positionOrder, type PositionFilterValue } from '../components/PositionFilter';
 import { SortableTable } from '../components/SortableTable';
@@ -24,7 +24,6 @@ const MAX_ROWS = 100;
 
 export function ProspectsPage() {
   const game = useGame();
-  const mutate = useGameStore((s) => s.mutate);
   const agent = game.agent;
   const season = game.meta.season;
   const [view, setView] = useState<View>('liberi');
@@ -108,11 +107,7 @@ export function ProspectsPage() {
               {
                 key: 'star',
                 label: '',
-                render: (p) => (
-                  <button className="icon-btn btn-ghost" onClick={() => void mutate((g) => toggleShortlist(g, p.id))} aria-label="Preferito" title={shortlist.has(p.id) ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}>
-                    <Star size={16} fill={shortlist.has(p.id) ? 'var(--gold)' : 'none'} color={shortlist.has(p.id) ? 'var(--gold)' : 'currentColor'} />
-                  </button>
-                ),
+                render: (p) => <StarButton player={p} />,
               },
               { key: 'name', label: 'Giocatore', sort: (p) => p.lastName, render: (p) => <PlayerCell game={game} player={p} /> },
               { key: 'age', label: 'Età', numeric: true, sort: (p) => ageOf(p, season), render: (p) => ageOf(p, season) },

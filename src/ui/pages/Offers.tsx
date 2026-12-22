@@ -5,7 +5,7 @@ import { clientOpinion, maxContractYears, offerIncome, pendingOffers, refuseOffe
 import { auctionObstacle, mentionRivals, minClause, packageCost, pressureObstacle, requestTerms, rivalOffers, startAuction, termsOf, termsProblem } from '../../engine/agent/talks';
 import { isDoubleMandate, sameRoleClients } from '../../engine/agent/federation';
 import { absoluteWeek } from '../../engine/agent/time';
-import type { ContractOffer, ContractOfferStatus, OfferTerms } from '../../engine/types';
+import { SQUAD_ROLES, type ContractOffer, type ContractOfferStatus, type OfferTerms, type SquadRole } from '../../engine/types';
 import { useGame, useGameStore } from '../../store/gameStore';
 import { act } from '../components/act';
 import { Crest } from '../components/Crest';
@@ -61,6 +61,18 @@ function RequestModal({ offer, onClose }: { offer: ContractOffer; onClose: () =>
               </option>
             ))}
           </select>
+        </label>
+        <label className="field">
+          Ruolo in squadra
+          <select value={draft.squadRole} onChange={(e) => setDraft({ ...draft, squadRole: e.target.value as SquadRole })} data-testid="ask-role">
+            {SQUAD_ROLES.slice(SQUAD_ROLES.indexOf(offer.naturalRole)).map((r, i) => (
+              <option key={r} value={r}>
+                {r}
+                {i === 0 ? ' (idea del club)' : ''}
+              </option>
+            ))}
+          </select>
+          <span className="tiny muted">{offer.naturalRole === 'titolare' ? 'per il club è già un titolare' : 'l’allenatore ne terrà conto, ma se poi non gioca il giocatore ci resterà peggio'}</span>
         </label>
         {field('signingBonus', 'Premio alla firma (€)', 'una volta sola, al giocatore')}
         {field('bonus', 'Bonus presenze (€)', `ogni stagione con almeno ${TALKS.bonusAppearances} presenze`)}
@@ -165,7 +177,10 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
             </>
           )}
           <dt>Ruolo in squadra</dt>
-          <dd>{offer.squadRole}</dd>
+          <dd data-testid="offer-role">
+            {offer.squadRole}
+            {offer.squadRole !== offer.naturalRole && <span className="muted small"> (ottenuto da te)</span>}
+          </dd>
           {offer.kind === 'transfer' && (
             <>
               <dt>Cifra concordata tra i club</dt>

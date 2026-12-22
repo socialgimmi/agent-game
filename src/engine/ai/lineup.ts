@@ -27,6 +27,11 @@ export function slotRating(p: Player, pos: Position): number {
   return positionRating(p, pos) * fitnessFactor(p.fitness);
 }
 
+/** Weight of the place promised in his contract (not when he is on loan elsewhere). */
+function promisedFactor(p: Player): number {
+  return p.contract.role && !p.loan ? 1 + LINEUP.promisedRole[p.contract.role] : 1;
+}
+
 export interface LineupChoice {
   formation: FormationId;
   lineup: (number | null)[];
@@ -47,7 +52,7 @@ class RatingTable {
 
   constructor(squad: Player[], previous?: ReadonlySet<number>) {
     this.players = squad.filter(isAvailable);
-    this.factors = this.players.map((p) => (previous?.has(p.id) ? 1 + LINEUP.continuityBonus : 1));
+    this.factors = this.players.map((p) => (previous?.has(p.id) ? 1 + LINEUP.continuityBonus : 1) * promisedFactor(p));
   }
 
   /** Rating of each player (same order as `players`). */
@@ -115,7 +120,7 @@ export function pickBench(squad: Player[], lineup: (number | null)[]): number[] 
   const starters = new Set(lineup.filter((id): id is number => id !== null));
   const rest = squad
     .filter((p) => isAvailable(p) && !starters.has(p.id))
-    .map((p) => ({ p, r: slotRating(p, p.position) }))
+    .map((p) => ({ p, r: slotRating(p, p.position) * promisedFactor(p) }))
     .sort((a, b) => b.r - a.r || a.p.id - b.p.id)
     .map((x) => x.p);
   const bench: Player[] = [];

@@ -43,7 +43,7 @@ npm run build    # type-check + build di produzione
 La **guida** in cima alle pagine accompagna fino al primo assistito e al primo contratto: ogni
 passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal profilo.
 
-1. **Crea il procuratore**: nome, età, nazionalità, città di partenza e passato. Il passato
+1. **Crea il procuratore**: nome, nome dell'agenzia (si può cambiare anche dopo), età, nazionalità, città di partenza e passato. Il passato
    (ex calciatore, avvocato, commerciale, giornalista) decide abilità, soldi e reputazione
    iniziali. All'inizio si lavora solo nel paese della propria città.
 2. **Una settimana alla volta**: non c'è un limite totale di azioni. Hanno un massimo
@@ -68,6 +68,9 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
    Ogni club ha un **direttore sportivo** con un carattere (cordiale, duro, calcolatore,
    impulsivo) che ricorda come ti sei comportato: un pessimo rapporto chiude la porta. Ogni
    estate qualcuno cambia lavoro e si riparte da zero.
+   Si tratta anche il **ruolo in squadra**: un posto migliore di quello previsto costa al club
+   (`TALKS.roleCost`), pesa nelle scelte dell'allenatore (`LINEUP.promisedRole`) senza garantire
+   nulla, e se poi il giocatore resta in panchina il suo morale cala di più.
 5. **Guadagni**: la commissione su stipendio, premio alla firma e bonus dei contratti che
    tratti tu (lo stipendio a rate: alla firma e all'inizio di ogni stagione successiva finché
    durano contratto e mandato), il 2% sul prezzo dei trasferimenti, il compenso pagato dal

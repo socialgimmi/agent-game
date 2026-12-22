@@ -1,9 +1,10 @@
+import { isAvailable, pickLineup } from '../engine/ai/lineup';
 import { describe, expect, it } from 'vitest';
 import { AGENT, CALENDAR, DIRECTORS, MONEY, PEOPLE, TALKS } from '../engine/config';
 import { weeklyCosts } from '../engine/agent/agency';
 import { mandateOf } from '../engine/agent/agent';
 import { changeDirectors, directorOf, relationOf, remember } from '../engine/agent/directors';
-import { clientOpinion, interestedClubs, loanClubs, loanObstacle, makeLoanOffer, makeOffer, searchLoan, signOffer, squadRoleAt } from '../engine/agent/offers';
+import { clientOpinion, expectedRole, fairSalary, interestedClubs, loanClubs, loanObstacle, makeLoanOffer, makeOffer, searchLoan, signOffer, squadRoleAt } from '../engine/agent/offers';
 import { eventInfo, isHomeClub, makePromise, optionObstacle, peopleWeek, personalityOf, promiseObstacle, promiseState, resolveEvent, spreadRumour } from '../engine/agent/people';
 import { approachChance, isMinor } from '../engine/agent/recruit';
 import { auctionObstacle, bluffChance, mentionRivals, packageCost, requestTerms, startAuction, termsOf } from '../engine/agent/talks';
@@ -11,7 +12,7 @@ import { absoluteWeek } from '../engine/agent/time';
 import { advanceWeek, agentNewSeason, agentWeek } from '../engine/agent/week';
 import { squadOf } from '../engine/league/game';
 import { askingPrice, transferPlayer } from '../engine/market/transfers';
-import { ageOf } from '../engine/ratings';
+import { ageOf, playerOvr } from '../engine/ratings';
 import { Rng } from '../engine/rng';
 import { parseSave, serializeSave } from '../engine/save';
 import type { AgentEventKind, ContractOffer, GameState, Player } from '../engine/types';
@@ -38,15 +39,54 @@ function contested(g: GameState, n = 1): { p: Player; offers: ContractOffer[] } 
 
 describe('the package', () => {
   it('counts every item, and spreads one-off payments over the years', () => {
-    const p = { value: 100_000 };
-    const base = { salary: 10_000, years: 2, signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee: 0 };
+    const p = { value: 100_000, naturalRole: 'rotazione' as const };
+    const base = { salary: 10_000, years: 2, signingBonus: 0, bonus: 0, clause: 0, sellOn: 0, agentFee: 0, squadRole: 'rotazione' as const };
     expect(packageCost(p, base)).toBe(10_000);
+    expect(packageCost(p, { ...base, squadRole: 'titolare' })).toBeCloseTo(10_000 * (1 + TALKS.roleCost[1]));
+    expect(packageCost({ ...p, naturalRole: 'riserva' }, { ...base, squadRole: 'titolare' })).toBeCloseTo(10_000 * (1 + TALKS.roleCost[2]));
     expect(packageCost(p, { ...base, signingBonus: 2_000 })).toBe(11_000);
     expect(packageCost(p, { ...base, signingBonus: 2_000, years: 4 })).toBe(10_500);
     expect(packageCost(p, { ...base, bonus: 1_000 })).toBe(10_000 + 1_000 * TALKS.bonusWeight);
     // A low clause is worth more to the player, so it costs the club more.
     expect(packageCost(p, { ...base, clause: 100_000 })).toBeGreaterThan(packageCost(p, { ...base, clause: 400_000 }));
     expect(packageCost(p, { ...base, sellOn: 0.05 })).toBeGreaterThan(10_000);
+  });
+
+  it('includes the place in the squad: better than the club thought, never worse', () => {
+    const g = world('posto');
+    const { p, offers: [o] } = contested(g);
+    o.naturalRole = o.squadRole = 'rotazione';
+    o.maxCost = o.tolerance = o.salary * 3;
+    expect(requestTerms(g, o.id, { ...termsOf(o), squadRole: 'riserva' }).result).toBe('invalid');
+    const poor = clientOpinion(g, p, { ...o, squadRole: 'riserva' });
+    expect(poor.reasons).not.toEqual(clientOpinion(g, p, { ...o, squadRole: 'titolare' }).reasons);
+    expect(requestTerms(g, o.id, { ...termsOf(o), squadRole: 'titolare' }).result).toBe('accepted');
+    expect(o).toMatchObject({ squadRole: 'titolare', naturalRole: 'rotazione' });
+    o.salary = fairSalary(g, p, o.clubId) * 2;
+    expect(signOffer(g, o.id, true).ok).toBe(true);
+    expect(p.contract.role).toBe('titolare');
+    expect(expectedRole(g, p)).toBe('titolare');
+  });
+
+  it('the coach really considers the promised place, but strong rivals still win', () => {
+    const g = world('allenatore', 'season');
+    let helped = 0;
+    let stuck = 0;
+    for (const t of g.teams) {
+      const squad = squadOf(g, t.id);
+      const before = new Set(pickLineup(t.tactics.formation, squad).lineup);
+      const reserves = squad.filter((p) => isAvailable(p) && !before.has(p.id) && p.role !== 'POR').sort((x, y) => playerOvr(y) - playerOvr(x));
+      const starts = (p: Player) => {
+        p.contract.role = 'titolare';
+        const yes = pickLineup(t.tactics.formation, squad).lineup.includes(p.id);
+        delete p.contract.role;
+        return yes;
+      };
+      if (starts(reserves[0])) helped++;
+      if (!starts(reserves[reserves.length - 1])) stuck++;
+    }
+    expect(helped).toBeGreaterThan(g.teams.length * 0.6);
+    expect(stuck).toBeGreaterThan(g.teams.length * 0.5);
   });
 
   it('accepts a different mix that costs the same', () => {

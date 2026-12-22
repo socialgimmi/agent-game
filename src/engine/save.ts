@@ -1,6 +1,6 @@
 import { LICENCES } from './config';
 import { SAVE_VERSION } from './league/game';
-import { freshAgency, freshMarket, reputationLevel } from './agent/agent';
+import { defaultAgencyName, freshAgency, freshMarket, reputationLevel } from './agent/agent';
 import { setSeasonGoals } from './agent/goals';
 import { freshImage } from './agent/media';
 import { createRivals } from './agent/rivals';
@@ -60,6 +60,12 @@ function toVersion6(g: GameState): void {
   createRivals(g);
 }
 
+/** Version 7: name of the agency, place in the squad to negotiate. */
+function toVersion7(g: GameState): void {
+  g.agent.agency = defaultAgencyName(g.agent.lastName);
+  for (const o of g.agent.offers) o.naturalRole = o.squadRole;
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
@@ -70,6 +76,7 @@ export function migrate(raw: GameState): GameState {
   if (raw.meta.version < 4) toVersion4(raw);
   if (raw.meta.version < 5) toVersion5(raw);
   if (raw.meta.version < 6) toVersion6(raw);
+  if (raw.meta.version < 7) toVersion7(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

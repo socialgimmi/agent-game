@@ -142,6 +142,8 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="name">{agentName(agent)}</span>
             <br />
             <span className="sub">
+              {agent.agency}
+              <br />
               {LEVEL_LABEL[agentLevel(agent).id]} · {agent.city}
             </span>
           </span>
