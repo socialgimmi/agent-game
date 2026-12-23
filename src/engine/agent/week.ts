@@ -8,11 +8,12 @@ import { advanceMarketDay, finishSeason, startSeason } from '../season/offseason
 import type { GameState, Player } from '../types';
 import { checkBankruptcy, payWeek, staffWeek, yearlyDuties } from './agency';
 import { book, changeTrust, clientsOf, mandateOf, recordCash, sendMessage, skillOf } from './agent';
+import { contactsWeek } from './contacts';
 import { changeDirectors, fadeRelations } from './directors';
 import { clubWantsToKeep, gatherLoans, gatherOffers, makeOffer, pendingOffers, renewalKind, silenceReason } from './offers';
 import { checkGoals, setSeasonGoals } from './goals';
 import { changeMorale, peopleWeek } from './people';
-import { endMandate } from './recruit';
+import { endMandate, refusalsWeek } from './recruit';
 import { forgivePoints } from './federation';
 import { mediaWeek } from './media';
 import { moveToRival, rivalsNewSeason, rivalsWeek } from './rivals';
@@ -49,6 +50,7 @@ export function agentWeek(state: GameState): void {
   sponsorsWeek(state, Rng.fromSeed(`${state.meta.seed}:sponsor-settimana:${now}`));
   rivalsWeek(state, Rng.fromSeed(`${state.meta.seed}:rivali-settimana:${now}`));
   fadeRelations(state);
+  contactsWeek(state);
   sellOnPayments(state);
 
   // 3. Clients: retirements, clubs left, trust.
@@ -107,7 +109,7 @@ export function agentWeek(state: GameState): void {
 
   // 5. Housekeeping.
   a.offers = a.offers.filter((o) => o.status === 'pending' || now - o.week <= CALENDAR.weeksPerYear);
-  for (const id of Object.keys(a.refusals)) if (a.refusals[Number(id)] <= now) delete a.refusals[Number(id)];
+  refusalsWeek(state);
   if (a.goals.length === 0) setSeasonGoals(state);
   checkGoals(state);
   checkBankruptcy(state);

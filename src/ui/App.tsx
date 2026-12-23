@@ -9,6 +9,7 @@ import { ClientsPage } from './pages/Clients';
 import { InboxPage } from './pages/Inbox';
 import { OffersPage } from './pages/Offers';
 import { ProspectsPage } from './pages/Prospects';
+import { RelationsPage } from './pages/Relations';
 import { RivalPage, RivalsPage } from './pages/Rivals';
 import { SponsorsPage } from './pages/Sponsors';
 import { ScoutingPage } from './pages/Scouting';
@@ -56,7 +57,7 @@ export function App() {
 }
 
 /** Pages that make no sense once the career is over. */
-const AGENCY_PAGES = ['posta', 'assistiti', 'talenti', 'scouting', 'trattative', 'finanze', 'agenzia', 'sponsor', 'rivali', 'profilo'];
+const AGENCY_PAGES = ['posta', 'assistiti', 'talenti', 'scouting', 'trattative', 'finanze', 'agenzia', 'sponsor', 'rivali', 'rapporti', 'profilo'];
 
 function Routes() {
   const [page, a, b] = useRoute();
@@ -77,6 +78,8 @@ function Routes() {
       return <SponsorsPage />;
     case 'rivali':
       return a ? <RivalPage key={a} id={Number(a)} /> : <RivalsPage />;
+    case 'rapporti':
+      return <RelationsPage />;
     case 'agenzia':
       return <AgencyPage />;
     case 'trattative':

@@ -66,6 +66,11 @@ function toVersion7(g: GameState): void {
   for (const o of g.agent.offers) o.naturalRole = o.squadRole;
 }
 
+/** Version 8: relations with the coaches, calls and favours. */
+function toVersion8(g: GameState): void {
+  Object.assign(g.agent, { coachRelations: {}, contacts: {}, favours: [] });
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
@@ -77,6 +82,7 @@ export function migrate(raw: GameState): GameState {
   if (raw.meta.version < 5) toVersion5(raw);
   if (raw.meta.version < 6) toVersion6(raw);
   if (raw.meta.version < 7) toVersion7(raw);
+  if (raw.meta.version < 8) toVersion8(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

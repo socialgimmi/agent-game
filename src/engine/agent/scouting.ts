@@ -119,7 +119,7 @@ export function attendTournament(state: GameState, country: string): Outcome {
   book(state, 'scouting', -travelCostTo(state, country, T.cost), 'Torneo giovanile');
   for (const p of pool) observe(state, p.id, SCOUTING.points.tournament);
   practise(state, 'scouting', SKILLS.practice.tournament);
-  sendMessage(state, { kind: 'info', title: 'Torneo giovanile', text: `Hai visto ${pool.length} ragazzi. Ti hanno colpito ${pool.slice(0, 3).map(fullName).join(', ')}. Li trovi in Scouting.` });
+  sendMessage(state, { kind: 'info', title: 'Torneo giovanile', text: `Hai visto ${pool.length} ragazzi, tutti nei tuoi appunti in Scouting. Ecco chi ti ha colpito di più.`, playerIds: pool.slice(0, 3).map((p) => p.id) });
   return { ok: true, message: `Hai visto ${pool.length} ragazzi al torneo.` };
 }
 
@@ -168,7 +168,7 @@ export function scoutingWeek(state: GameState, rng: Rng): void {
         .sort((x, y) => y.v - x.v)
         .slice(0, 3);
       if (top.length > 0) {
-        sendMessage(state, { kind: 'info', title: `Rapporto di ${s.name}`, text: `Il tuo osservatore ti consiglia ${top.map(({ p }) => `${fullName(p)} (${ageOf(p, state.meta.season)} anni)`).join(', ')}.`, playerId: top[0].p.id });
+        sendMessage(state, { kind: 'info', title: `Rapporto di ${s.name}`, text: top.length === 1 ? 'Il tuo osservatore ti consiglia un giocatore.' : `Il tuo osservatore ti consiglia ${top.length} giocatori.`, playerIds: top.map(({ p }) => p.id) });
       }
     }
   }

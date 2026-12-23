@@ -48,7 +48,7 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
    iniziali. All'inizio si lavora solo nel paese della propria città.
 2. **Una settimana alla volta**: non c'è un limite totale di azioni. Hanno un massimo
    settimanale solo gli incontri per un mandato (4), i giocatori osservati (4), le partite (3),
-   le proposte ai club (8), le tregue (1) e i rilanci nella stessa trattativa (3): sono in
+   le proposte ai club (8), le tregue (1), le persone contattate (3) e i rilanci nella stessa trattativa (3): sono in
    `LIMITS`. Le altre azioni hanno regole proprie (pause, un tentativo per giocatore). *Settimana successiva* gioca le partite; *Fino a una novità* avanza finché
    arriva un messaggio, apre il mercato o finisce la stagione.
 3. **Cerca talenti**: i giocatori senza procuratore alla tua portata. Livello e potenziale
@@ -57,6 +57,10 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
    cosa gioca a favore e contro.
    I **minorenni** si possono rappresentare dai 16 anni, con il consenso della famiglia, per
    una sola stagione e senza commissioni.
+   Chi dice di no si può ricontattare dalla **finestra di mercato successiva** (mai prima di
+   `AGENT.approach.refusalMinWeeks` settimane): un messaggio avvisa quando è di nuovo possibile.
+   I filtri coprono nome, ruolo, campionato, età, livello e potenziale stimati, valore,
+   stipendio, nazionalità, contratto e probabilità di accettare.
 4. **Trattative**: proponi un assistito ai club (a mercato aperto, o sempre se è senza
    squadra) o chiedi un nuovo contratto al suo club nell'ultima stagione. I club rispondono
    la settimana dopo. Si tratta su tutto il pacchetto: stipendio, durata, premio alla firma,
@@ -68,6 +72,10 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
    Ogni club ha un **direttore sportivo** con un carattere (cordiale, duro, calcolatore,
    impulsivo) che ricorda come ti sei comportato: un pessimo rapporto chiude la porta. Ogni
    estate qualcuno cambia lavoro e si riparte da zero.
+   In **Rapporti** si coltivano le relazioni con direttori sportivi e **allenatori** (telefonate,
+   pranzi, chiarimenti) e si chiedono favori: chi cerca il club, un'offerta per un assistito, i
+   giovani migliori, più spazio in campo. Il rapporto con un allenatore lo segue quando cambia
+   club. I valori sono in `CONTACTS`.
    Si tratta anche il **ruolo in squadra**: un posto migliore di quello previsto costa al club
    (`TALKS.roleCost`), pesa nelle scelte dell'allenatore (`LINEUP.promisedRole`) senza garantire
    nulla, e se poi il giocatore resta in panchina il suo morale cala di più.

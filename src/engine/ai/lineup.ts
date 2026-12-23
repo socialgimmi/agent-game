@@ -27,9 +27,9 @@ export function slotRating(p: Player, pos: Position): number {
   return positionRating(p, pos) * fitnessFactor(p.fitness);
 }
 
-/** Weight of the place promised in his contract (not when he is on loan elsewhere). */
+/** Weight of the place promised in his contract (not when he is on loan elsewhere) and by his coach. */
 function promisedFactor(p: Player): number {
-  return p.contract.role && !p.loan ? 1 + LINEUP.promisedRole[p.contract.role] : 1;
+  return (p.contract.role && !p.loan ? 1 + LINEUP.promisedRole[p.contract.role] : 1) * (p.favoured ? 1 + LINEUP.favoured : 1);
 }
 
 export interface LineupChoice {

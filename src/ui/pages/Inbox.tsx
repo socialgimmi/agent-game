@@ -1,8 +1,11 @@
 import { Banknote, FileSignature, Handshake, Info, UserRound } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { markRead } from '../../engine/agent/agent';
+import { isClient, markRead } from '../../engine/agent/agent';
+import { ageOf } from '../../engine/ratings';
 import type { AgentMessage, MessageKind } from '../../engine/types';
 import { useGame, useGameStore } from '../../store/gameStore';
+import { LevelCell, PosBadge, PotentialCell } from '../components/Badges';
+import { PlayerCell, StarButton } from '../components/Links';
 import { PageHead } from '../components/Page';
 import { weekLabel } from '../format';
 import { navigate } from '../router';
@@ -18,6 +21,7 @@ const ICON: Record<MessageKind, ReactNode> = {
 export function MessageList({ messages }: { messages: AgentMessage[] }) {
   const game = useGame();
   const mutate = useGameStore((s) => s.mutate);
+  const listed = (m: AgentMessage) => (m.playerIds ?? []).map((id) => game.players[id]).filter((p) => p !== undefined);
   const open = async (m: AgentMessage) => {
     if (!m.read) await mutate((g) => markRead(g, m.id));
     const pending = m.offerId !== undefined && game.agent.offers.some((o) => o.id === m.offerId && o.status === 'pending');
@@ -36,6 +40,19 @@ export function MessageList({ messages }: { messages: AgentMessage[] }) {
               {m.title}
             </button>
             <div className="small muted">{m.text}</div>
+            {listed(m).length > 0 && (
+              <span className="stack" style={{ gap: 6, marginTop: 8 }} data-testid="message-players">
+                {listed(m).map((p) => (
+                  <span key={p.id} className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
+                    <PlayerCell game={game} player={p} sub={<span>{ageOf(p, game.meta.season)} anni · {p.teamId === null ? 'senza squadra' : game.teams[p.teamId].name}</span>} />
+                    <PosBadge pos={p.position} />
+                    <LevelCell game={game} p={p} />
+                    <PotentialCell game={game} p={p} />
+                    {!isClient(p) && <StarButton player={p} />}
+                  </span>
+                ))}
+              </span>
+            )}
           </span>
           <span className="tiny muted nowrap">{weekLabel(m.season, m.week)}</span>
         </li>

@@ -36,6 +36,7 @@ export * from './agent/recruit';
 export * from './agent/offers';
 export * from './agent/week';
 export * from './agent/directors';
+export * from './agent/contacts';
 export * from './agent/people';
 export * from './agent/talks';
 export * from './agent/scouting';

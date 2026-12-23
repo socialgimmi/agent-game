@@ -196,6 +196,8 @@ export interface Player {
   transferListed?: boolean;
   /** Set while the player is on loan at `teamId`. */
   loan?: Loan | null;
+  /** His coach promised the agent to give him more room, for some weeks. */
+  favoured?: boolean;
   /** Promoted from the academy: his first professional contract is still to be agreed with the agent. */
   firstPro?: boolean;
   /** Agent representing the player: USER_AGENT, OTHER_AGENT, the id of a rival, or null/absent if he has none. */
@@ -1020,7 +1022,19 @@ export interface ClubRelation {
   notes: { season: number; week: number; text: string }[];
 }
 
-export type FinanceCategory = 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support' | 'scouting' | 'training' | 'office' | 'staff' | 'licence' | 'tax' | 'loan' | 'sponsor' | 'legal' | 'indemnity';
+/** What a coach thinks of the agent: it follows him from club to club. */
+export interface CoachRelation {
+  /** -100 to 100. */
+  score: number;
+  /** Club he worked for when last seen. */
+  clubId: number | null;
+  notes: { season: number; week: number; text: string }[];
+}
+
+export type ContactKind = 'ds' | 'mister';
+export type ContactAction = 'chiama' | 'pranzo' | 'chiarisci' | 'esigenze' | 'proposta' | 'giovani' | 'spazio';
+
+export type FinanceCategory = 'contacts' | 'commission' | 'agentFee' | 'transferFee' | 'living' | 'travel' | 'support' | 'scouting' | 'training' | 'office' | 'staff' | 'licence' | 'tax' | 'loan' | 'sponsor' | 'legal' | 'indemnity';
 
 export interface FinanceEntry {
   season: number;
@@ -1043,6 +1057,8 @@ export interface AgentMessage {
   text: string;
   read: boolean;
   playerId?: number;
+  /** Players to list under the text, each with a link. */
+  playerIds?: number[];
   teamId?: number;
   offerId?: number;
   eventId?: number;
@@ -1121,6 +1137,11 @@ export interface AgentState {
   events: AgentEvent[];
   /** What the directors remember, by club (only clubs that dealt with the agent). */
   relations: Record<number, ClubRelation>;
+  coachRelations: Record<number, CoachRelation>;
+  /** Absolute week from which each person can be called again ("ds:12:cortesia"). */
+  contacts: Record<string, number>;
+  /** Clients a coach agreed to play more, until an absolute week (they have `favoured` set). */
+  favours: { playerId: number; coachId: number; until: number }[];
   /** How many times each club changed its director (missing = never). */
   directorChanges: Record<number, number>;
   /** Shares of future sales agreed with the clubs. */

@@ -1,6 +1,7 @@
 /** Finding clients: who can be approached, the chance of a yes, mandates. These functions MUTATE the state. */
 
 import { AGENT, LICENCES, OFFICES, PEOPLE, SCOUTING, SKILLS } from '../config';
+import { nextWindowWeek } from '../market/window';
 import { ageOf, playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import { OTHER_AGENT, USER_AGENT, type GameState, type Mandate, type Player, type PromiseKind } from '../types';
@@ -36,6 +37,32 @@ export function isWithinReach(state: Pick<GameState, 'meta' | 'teams' | 'agent'>
   return worksIn(state.agent, country) && playerOvr(p) <= levelIn(state.agent, country).maxOvr;
 }
 
+/** After a no: the opening of the next transfer window, or a few weeks later when it is about to open. */
+function refusalEnd(state: GameState): number {
+  return Math.max(nextWindowWeek(state), absoluteWeek(state) + AGENT.approach.refusalMinWeeks);
+}
+
+function retryWhen(state: GameState, until: number): string {
+  const weeks = until - absoluteWeek(state);
+  return `${weeks === 1 ? 'la prossima settimana' : `tra ${weeks} settimane`}${until === nextWindowWeek(state) ? ', quando riapre il mercato' : ''}`;
+}
+
+/** Refusals that are over: the agent is told whom he can talk to again. */
+export function refusalsWeek(state: GameState): void {
+  const a = state.agent;
+  const now = absoluteWeek(state);
+  const over = Object.keys(a.refusals).map(Number).filter((id) => a.refusals[id] <= now);
+  for (const id of over) delete a.refusals[id];
+  const again = over.map((id) => state.players[id]).filter((p) => p && p.agentId !== USER_AGENT && isWithinReach(state, p));
+  if (again.length === 0) return;
+  sendMessage(state, {
+    kind: 'info',
+    title: again.length === 1 ? `Puoi riprovarci con ${fullName(again[0])}` : `Puoi riprovarci con ${again.length} giocatori`,
+    text: 'Non avevano voluto lavorare con te: ora sono di nuovo disposti ad ascoltarti.',
+    playerIds: again.map((p) => p.id),
+  });
+}
+
 /** Why a player cannot be approached now (null = he can). */
 export function approachObstacle(state: GameState, p: Player): string | null {
   const a = state.agent;
@@ -49,7 +76,7 @@ export function approachObstacle(state: GameState, p: Player): string | null {
   const minors = LICENCES[a.licence].minors;
   if (isMinor(state, p) && a.mandates.filter((m) => state.players[m.playerId] && isMinor(state, state.players[m.playerId])).length >= minors) return `La tua licenza permette al massimo ${minors} minorenni.`;
   const until = a.refusals[p.id];
-  if (until !== undefined && until > absoluteWeek(state)) return `Ti ha detto di no: puoi riprovare tra ${until - absoluteWeek(state)} settimane.`;
+  if (until !== undefined && until > absoluteWeek(state)) return `Per ora non vuole ascoltarti: puoi riprovare ${retryWhen(state, until)}.`;
   if (a.mandates.length >= clientCapacity(a)) return 'Hai già il massimo di assistiti che riesci a seguire.';
   const limit = limitObstacle(state, 'meeting');
   if (limit) return limit;;
@@ -122,8 +149,8 @@ export function approachPlayer(state: GameState, playerId: number, terms: Mandat
   const previous = hasOtherAgent(p) ? p.agentId! : null;
   if (!rng.chance(chance)) {
     const note = previous === null ? '' : afterRivalApproach(state, p, previous, false);
-    state.agent.refusals[p.id] = absoluteWeek(state) + AGENT.approach.cooldownWeeks;
-    return { ok: false, reason: isMinor(state, p) ? `La famiglia di ${fullName(p)} non è convinta.${note}` : `${fullName(p)} non accetta la tua proposta.${note}` };
+    state.agent.refusals[p.id] = refusalEnd(state);
+    return { ok: false, reason: isMinor(state, p) ? `La famiglia di ${fullName(p)} non è convinta: potrai riprovarci con la prossima finestra di mercato.${note}` : `${fullName(p)} non accetta la tua proposta: potrai riprovarci con la prossima finestra di mercato.${note}` };
   }
   const mandate: Mandate = {
     playerId: p.id,

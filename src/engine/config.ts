@@ -7,7 +7,7 @@
  * `npm test`: the statistical test checks that results stay realistic.
  */
 
-import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, FormationId, InterviewTone, MilestoneId, Position, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, SquadRole, StaffRole } from './types';
+import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, ContactAction, FormationId, InterviewTone, MilestoneId, Position, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, SquadRole, StaffRole } from './types';
 
 // ---------------------------------------------------------------------------
 // League and world generation
@@ -247,6 +247,8 @@ export const LINEUP = {
    */
   continuityBonus: 0.02,
   /** Bonus for players whose contract promises a place above the natural one: it helps, it does not guarantee. */
+  /** Bonus for players the coach agreed to play more. */
+  favoured: 0.06,
   promisedRole: { titolare: 0.12, rotazione: 0.05, riserva: 0 } as Record<SquadRole, number>,
 };
 
@@ -1039,6 +1041,8 @@ export const AGENT = {
     max: 0.95,
     /** Weeks before a player who said no can be asked again. */
     cooldownWeeks: 12,
+    /** After a no the agent can try again when the next transfer window opens, but never before these weeks. */
+    refusalMinWeeks: 4,
   },
   trust: {
     start: 50,
@@ -1204,6 +1208,34 @@ export const DIRECTORS = {
   notesKept: 6,
 };
 
+/** Calls and lunches with directors and coaches, and the favours they can do. */
+export const CONTACTS = {
+  /** Cost of a lunch or of a meeting to clear things up (abroad: multiplied). */
+  cost: 120,
+  abroadFactor: 4,
+  /** Weeks between two courtesies, and between two favours, with the same person. */
+  courtesyWeeks: 5,
+  favourWeeks: 8,
+  perSkill: 0.005,
+  min: 0.05,
+  max: 0.95,
+  courtesy: { chiama: { base: 0.65, gain: 3 }, pranzo: { base: 0.7, gain: 8 } },
+  /** Clearing things up: below this score, chance, share of the resentment that goes, change when it fails. */
+  clarify: { below: -8, base: 0.5, recovers: 0.5, failed: -2 },
+  /** Score needed to ask each favour. */
+  favours: { esigenze: 0, proposta: 8, giovani: 8, spazio: -8 } as Partial<Record<ContactAction, number>>,
+  proposal: { base: 0.45, perPoint: 0.007 },
+  /** More room for a client: chance (also by his natural place), length, his morale, the coach's reaction when he says no. */
+  space: { base: 0.35, perPoint: 0.008, byRole: { titolare: 0.2, rotazione: 0.05, riserva: -0.2 } as Record<SquadRole, number>, weeks: 6, morale: 4, refused: -3 },
+  young: { maxAge: 21, count: 3, points: 1, noise: 4 },
+  /** What coaches remember. */
+  memory: { signed: 5, renewed: 2, takenAway: -5, goodInterview: 1, badInterview: -3 },
+  /** Weight of the coach (per point) when his club looks for players. */
+  weightPerPoint: 0.004,
+  /** From this score (good or bad) the agent is told where a coach goes. */
+  knownFrom: 8,
+};
+
 /** Clients as people: character, morale, promises, events. */
 export const PEOPLE = {
   priorities: { soldi: 3, minutaggio: 3, citta: 2, gloria: 2 },
@@ -1324,6 +1356,8 @@ export const LIMITS = {
   proposal: 8,
   /** Truces proposed to rivals. */
   pact: 1,
+  /** Directors and coaches contacted. */
+  contact: 3,
   /** Requests in the same negotiation. */
   request: 3,
 } as const;
@@ -1333,7 +1367,7 @@ export const SKILLS = {
   /** Practice needed for the next point: fixed part and part per point already owned. */
   need: { base: 6, perPoint: 0.3 },
   /** Practice from each activity. */
-  practice: { request: 1, sign: 1, meeting: 1, event: 1, sponsor: 1.5, media: 1, search: 1, rumour: 1, minor: 2, watch: 1, match: 1, tournament: 2, exam: 3 },
+  practice: { contact: 1, request: 1, sign: 1, meeting: 1, event: 1, sponsor: 1.5, media: 1, search: 1, rumour: 1, minor: 2, watch: 1, match: 1, tournament: 2, exam: 3 },
   /** Courses: points gained, cost (grows with the skill), weeks between two courses. */
   course: { points: 2, cost: 350, growth: 0.035, cooldownWeeks: 6 },
 };
