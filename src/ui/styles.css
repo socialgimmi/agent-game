@@ -253,6 +253,9 @@ input[type='range'] { padding: 0; accent-color: var(--accent); border: none; }
 .tabs button.active { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 .toolbar input[type='search'], .toolbar input.search { min-width: 200px; }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+.filter-grid .field { min-width: 0; }
+.filter-grid .field input, .filter-grid .field select { width: 100%; min-width: 0; }
 .empty { padding: 30px; text-align: center; color: var(--muted); }
 
 /* ===========================================================================

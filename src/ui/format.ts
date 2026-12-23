@@ -134,3 +134,8 @@ export function ratingClass(x: number): string {
   if (x >= 50) return 'r-low';
   return 'r-bad';
 }
+
+/** Text without accents and capitals, for searches. */
+export function plain(text: string): string {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}

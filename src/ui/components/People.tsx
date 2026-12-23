@@ -6,8 +6,9 @@ import { eventInfo, makePromise, optionObstacle, personalityOf, promiseObstacle,
 import { absoluteWeek } from '../../engine/agent/time';
 import type { AgentEvent, ClientPromise, DirectorStyle, FamilyWish, Mandate, Player, Priority, PromiseKind } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
-import { euro, fullName, weekLabel } from '../format';
+import { euro, fullName } from '../format';
 import { act } from './act';
+import { ContactButton, RelationChip, RelationNotes } from './Contacts';
 import { Card, Modal } from './Page';
 
 const PRIORITY: Record<Priority, string> = { soldi: 'guadagnare bene', minutaggio: 'giocare sempre', citta: 'vivere vicino a casa', gloria: 'vincere in un grande club' };
@@ -21,7 +22,7 @@ export const PROMISE_LABEL: Record<PromiseKind, string> = {
 };
 export const PROMISES = Object.keys(PROMISE_LABEL) as PromiseKind[];
 
-const STYLE: Record<DirectorStyle, string> = {
+export const DIRECTOR_STYLE: Record<DirectorStyle, string> = {
   cordiale: 'cordiale: concede volentieri',
   duro: 'duro: concede poco',
   calcolatore: 'calcolatore: difficile da ingannare',
@@ -152,46 +153,31 @@ export function EventCard({ event }: { event: AgentEvent }) {
   );
 }
 
-function relationText(score: number): { text: string; cls: string } {
-  if (score >= 30) return { text: 'ottimo rapporto', cls: 'green' };
-  if (score >= 8) return { text: 'buon rapporto', cls: 'green' };
-  if (score > -8) return { text: 'rapporto neutro', cls: 'dim' };
-  if (score > -30) return { text: 'rapporto teso', cls: 'gold' };
-  return { text: 'pessimo rapporto', cls: 'red' };
-}
-
 export function DirectorLine({ clubId }: { clubId: number }) {
   const game = useGame();
   const ds = directorOf(game, clubId);
-  const rel = relationText(relationOf(game, clubId).score);
   return (
     <span className="row small" style={{ flexWrap: 'wrap' }}>
       <span className="muted">
-        DS {ds.name}, {STYLE[ds.style]}
+        DS {ds.name}, {DIRECTOR_STYLE[ds.style]}
       </span>
-      <span className={`chip ${rel.cls}`}>{rel.text}</span>
+      <RelationChip score={relationOf(game, clubId).score} />
     </span>
   );
 }
 
 export function DirectorCard({ clubId }: { clubId: number }) {
-  const game = useGame();
-  const notes = [...relationOf(game, clubId).notes].reverse();
+  const over = useGame().agent.over;
   return (
     <Card title="Direttore sportivo">
       <div className="stack" style={{ gap: 10 }} data-testid="director">
         <DirectorLine clubId={clubId} />
-        {notes.length === 0 ? (
-          <span className="muted small">Non avete ancora trattato insieme.</span>
-        ) : (
-          <ul className="stack small" style={{ gap: 4, margin: 0, paddingLeft: 18 }}>
-            {notes.map((n, i) => (
-              <li key={i}>
-                {n.text} <span className="muted">{weekLabel(n.season, n.week)}</span>
-              </li>
-            ))}
-          </ul>
+        {!over && (
+          <span>
+            <ContactButton kind="ds" id={clubId} small />
+          </span>
         )}
+        <RelationNotes kind="ds" id={clubId} />
       </div>
     </Card>
   );

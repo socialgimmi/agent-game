@@ -30,6 +30,13 @@ export function windowStatus(state: GameState): WindowStatus {
   return closed(r < MARKET.winterFrom ? winterStart : CALENDAR.weeksPerYear + 1);
 }
 
+/** Absolute week in which the next transfer window opens (the one open now does not count). */
+export function nextWindowWeek(state: Pick<GameState, 'meta'>): number {
+  const { season, week } = state.meta;
+  const winter = CALENDAR.summerWeeks + MARKET.winterFrom;
+  return week < winter ? season * CALENDAR.weeksPerYear + winter : (season + 1) * CALENDAR.weeksPerYear + 1;
+}
+
 export function isWindowOpen(state: GameState): boolean {
   return windowStatus(state).open;
 }

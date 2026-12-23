@@ -3,7 +3,7 @@
  * they offer, how they answer to requests, and the signing. MUTATES the state.
  */
 
-import { AGENT, FEDERATION, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
+import { AGENT, CONTACTS, FEDERATION, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
 import { clubPayroll } from '../finance/finance';
 import { playerEcon, valueFactor, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
@@ -15,7 +15,7 @@ import { ageOf, marketValue, playerOvr, roundMoney, salaryDemand } from '../rati
 import { Rng } from '../rng';
 import { SQUAD_ROLES, type ContractOffer, type ContractOfferKind, type GameState, type OfferTerms, type Player, type SquadRole } from '../types';
 import { book, changeTrust, gainReputation, isClient, isLocalClub, levelIn, mandateOf, practise, sendMessage, skillOf, countAction, limitObstacle, teamCountryOf, worksIn } from './agent';
-import { directorOf, relationOf, remember } from './directors';
+import { clubWeight, directorOf, relationOf, remember, rememberCoachOf } from './directors';
 import { changeMorale, isHomeClub, personalityOf } from './people';
 import { isMinor, type Outcome } from './recruit';
 import { packageCost } from './talks';
@@ -109,7 +109,7 @@ export function interestedClubs(state: GameState, p: Player): { clubId: number; 
     if (level < lastRotation || (!free && playerOvr(p) > (rivals[0] ?? 0) + 6)) continue;
     if (!canAfford(state, t.id, fee, fairSalary(state, p, t.id) * O.first[0], 0, slack).ok) continue;
     const place = isLocalClub(a, t) ? O.sameZone : teamCountryOf(t) === a.country ? O.sameCountry : 1;
-    out.push({ clubId: t.id, fee, weight: place * (1 + Math.max(0, level - lastStarter)) * Math.max(0.1, 1 + relation * DIRECTORS.weightPerPoint) });
+    out.push({ clubId: t.id, fee, weight: place * (1 + Math.max(0, level - lastStarter)) * clubWeight(state, t.id) });
   }
   return out;
 }
@@ -137,7 +137,7 @@ export function loanClubs(state: GameState, p: Player): { clubId: number; weight
     if (relation < DIRECTORS.closedBelow || t.reputation < state.teams[p.teamId!].reputation - 25) continue;
     const role = order.indexOf(squadRoleAt(state, p, t.id));
     if (role === 0 || role < current || (role === current && role < 2) || !canAfford(state, t.id, 0, p.contract.salary, 0, slack).ok) continue;
-    out.push({ clubId: t.id, weight: (role + 1) * (isLocalClub(a, t) ? AGENT.offers.sameZone : 1) * Math.max(0.1, 1 + relation * DIRECTORS.weightPerPoint) });
+    out.push({ clubId: t.id, weight: (role + 1) * (isLocalClub(a, t) ? AGENT.offers.sameZone : 1) * clubWeight(state, t.id) });
   }
   return out;
 }
@@ -519,6 +519,10 @@ export function signOffer(state: GameState, offerId: number, declared = false): 
   a.signed++;
   practise(state, 'negotiation', SKILLS.practice.sign);
   practise(state, 'legal', SKILLS.practice.sign / 2);
+  const left = m.teamId;
+  if (!own) delete p.favoured;
+  rememberCoachOf(state, team.id, own ? CONTACTS.memory.renewed : CONTACTS.memory.signed, own ? `${p.lastName} ha rinnovato.` : `Gli hai portato ${p.lastName}.`);
+  if (!own && o.kind !== 'loan' && left !== null && left !== team.id) rememberCoachOf(state, left, CONTACTS.memory.takenAway, `Gli hai portato via ${p.lastName}.`);
   m.teamId = p.teamId;
   changeTrust(m, AGENT.trust.signed);
   if (opinion !== 'perplesso') changeMorale(m, PEOPLE.morale.signed);

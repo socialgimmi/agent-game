@@ -91,6 +91,9 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     relations: {},
     directorChanges: {},
     sellOns: [],
+    coachRelations: {},
+    contacts: {},
+    favours: [],
     refusals: {},
     signed: 0,
     ...freshAgency(),
@@ -267,6 +270,7 @@ const LIMIT_REACHED: Record<LimitedAction, string> = {
   visit: `Hai già osservato ${LIMITS.visit} giocatori questa settimana.`,
   match: `Hai già scelto ${LIMITS.match} partite questa settimana.`,
   proposal: `Hai già fatto ${LIMITS.proposal} proposte ai club questa settimana.`,
+  contact: `Hai già contattato ${LIMITS.contact} persone questa settimana.`,
   pact: 'Hai già proposto una tregua questa settimana.',
   request: `Hai già fatto ${LIMITS.request} richieste in questa trattativa: riprendila la prossima settimana.`,
 };

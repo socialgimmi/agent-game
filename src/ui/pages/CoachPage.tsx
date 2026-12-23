@@ -2,6 +2,7 @@ import { coachAge, coachOvr, STYLE_LABEL } from '../../engine/coach/coach';
 import { LEAGUE_BY_ID } from '../../engine/leagues/leagues';
 import { useGame } from '../../store/gameStore';
 import { CoachAttributes, coachFaceOf, coachFullName } from '../components/CoachBits';
+import { CoachRelationCard } from '../components/Contacts';
 import { Face } from '../components/Face';
 import { Flag } from '../components/Flag';
 import { TeamLink } from '../components/Links';
@@ -50,6 +51,7 @@ export function CoachPage({ id }: { id: number }) {
         <Card title="Attributi">
           <CoachAttributes coach={coach} />
         </Card>
+        <CoachRelationCard id={coach.id} />
         <Card title="Idee di gioco">
           <dl className="kv">
             <dt>Stile</dt>

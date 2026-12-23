@@ -10,7 +10,7 @@ import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Stat } from '../components/Page';
 import { euro, seasonLabel, weekLabel } from '../format';
 
-const CATEGORY: Record<FinanceCategory, string> = { commission: 'Commissioni sui contratti', transferFee: 'Quote sui trasferimenti', living: 'Spese quotidiane', travel: 'Viaggi', agentFee: 'Compensi dai club', support: 'Assistenza agli assistiti', scouting: 'Scouting', training: 'Corsi', office: 'Sede', staff: 'Collaboratori', licence: 'Licenza', tax: 'Tasse', loan: 'Prestiti della banca', sponsor: 'Quote sugli sponsor', legal: 'Multe e spese legali', indemnity: 'Indennizzi tra procuratori' };
+const CATEGORY: Record<FinanceCategory, string> = { contacts: 'Pranzi di lavoro', commission: 'Commissioni sui contratti', transferFee: 'Quote sui trasferimenti', living: 'Spese quotidiane', travel: 'Viaggi', agentFee: 'Compensi dai club', support: 'Assistenza agli assistiti', scouting: 'Scouting', training: 'Corsi', office: 'Sede', staff: 'Collaboratori', licence: 'Licenza', tax: 'Tasse', loan: 'Prestiti della banca', sponsor: 'Quote sugli sponsor', legal: 'Multe e spese legali', indemnity: 'Indennizzi tra procuratori' };
 
 function BankCard() {
   const game = useGame();

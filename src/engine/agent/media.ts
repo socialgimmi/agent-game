@@ -1,12 +1,12 @@
 /** Fame and conduct of the clients: performances, social networks, interviews, crises. MUTATES the state. */
 
-import { AGENT, MEDIA, SKILLS } from '../config';
+import { AGENT, CONTACTS, MEDIA, SKILLS } from '../config';
 import { playerSeasonTotals } from '../league/stats';
 import { playerOvr } from '../ratings';
 import { Rng } from '../rng';
 import type { AgentEvent, GameState, InterviewTone, Mandate, Player, SocialStyle } from '../types';
 import { changeTrust, mandateOf, practise, sendMessage, skillOf } from './agent';
-import { remember } from './directors';
+import { remember, rememberCoachOf } from './directors';
 import { changeMorale, openEvent, type EventInfo } from './people';
 import type { Outcome } from './recruit';
 import { absoluteWeek } from './time';
@@ -92,6 +92,7 @@ export function giveInterview(state: GameState, playerId: number, tone: Intervie
   changeMorale(m, good ? T.morale : -2);
   changeTrust(m, good ? T.trust : -2);
   remember(state, p.teamId!, good ? T.club : T.badClub, good ? `Intervista di ${p.lastName}.` : `Un’intervista di ${p.lastName} finita male.`);
+  rememberCoachOf(state, p.teamId, good ? CONTACTS.memory.goodInterview : CONTACTS.memory.badInterview, good ? `Una bella intervista di ${p.lastName}.` : `Le polemiche dopo l’intervista di ${p.lastName}.`);
   if (good && tone === 'ambizione') state.agent.buzz = [...state.agent.buzz.filter((id) => id !== p.id), p.id];
   const said: Record<InterviewTone, string> = { elogio: 'parla bene del suo club', ambizione: 'dice di sognare un grande club', difesa: 'chiede più rispetto' };
   state.news.push({ season: state.meta.season, kind: 'rumor', text: `Intervista: ${fullName(p)} ${said[tone]}${good ? '' : ', e scoppia la polemica'}`, teamIds: [p.teamId!], playerIds: [p.id] });
