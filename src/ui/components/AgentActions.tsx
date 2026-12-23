@@ -1,17 +1,17 @@
 import { FileSignature, Handshake, Search, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { AGENT } from '../../engine/config';
+import { AGENT, MANDATES } from '../../engine/config';
 import { mandateOf } from '../../engine/agent/agent';
 import { askRenewal, loanObstacle, renewalObstacle, searchLoan, searchClubs, searchObstacle } from '../../engine/agent/offers';
-import { approachChance, approachObstacle, approachPlayer, dropClient, isMinor, legalTerms, renewMandate, tripCost, type MandateTerms } from '../../engine/agent/recruit';
-import { promiseObstacle } from '../../engine/agent/people';
-import { hasOtherAgent, indemnityFor, otherMandateEnding } from '../../engine/agent/rivals';
-import type { Mandate, Player, PromiseKind } from '../../engine/types';
+import { talkOf } from '../../engine/agent/approach';
+import { approachObstacle, dropClient, isMinor, legalTerms, renewMandate } from '../../engine/agent/recruit';
+import type { Mandate, MandateTerms, Player } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { euro, fullName, percent, seasonLabel } from '../format';
 import { act } from './act';
+import { CareSelect, MandateModal } from './MandateTalk';
 import { Card, Modal } from './Page';
-import { PersonalActions, PROMISE_LABEL, PROMISES, PromiseList } from './People';
+import { PersonalActions, PromiseList } from './People';
 
 export function TrustBar({ value, title = 'Fiducia: quando è troppo bassa il giocatore revoca il mandato' }: { value: number; title?: string }) {
   const v = Math.round(value);
@@ -63,95 +63,36 @@ function TermsForm({ player, terms, onChange }: { player: Player; terms: Mandate
   );
 }
 
-function ApproachModal({ player, onClose }: { player: Player; onClose: () => void }) {
-  const game = useGame();
-  const [draft, setDraft] = useState<MandateTerms>({ commission: AGENT.commissionDefault, years: 2 });
-  const terms = legalTerms(game, player, draft);
-  const { chance, factors } = approachChance(game, player, terms);
-  const obstacle = approachObstacle(game, player);
-  const propose = async () => {
-    await act((g) => approachPlayer(g, player.id, terms));
-    onClose();
-  };
-  return (
-    <Modal title={`Proponiti a ${fullName(player)}`} onClose={onClose}>
-      <TermsForm player={player} terms={draft} onChange={setDraft} />
-      <label className="field" style={{ marginBottom: 12 }}>
-        Cosa gli prometti
-        <select value={draft.promise ?? ''} onChange={(e) => setDraft({ ...draft, promise: (e.target.value || undefined) as PromiseKind | undefined })} data-testid="promise-select">
-          <option value="">Niente</option>
-          {PROMISES.filter((k) => promiseObstacle(game, player, k) === null).map((k) => (
-            <option key={k} value={k}>
-              {PROMISE_LABEL[k]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <dl className="kv">
-        <dt>Probabilità che accetti</dt>
-        <dd>
-          <b data-testid="chance">circa {Math.round(chance * 20) * 5}%</b>
-        </dd>
-        {factors
-          .filter((f) => Math.abs(f.effect) >= 0.01)
-          .map((f) => (
-            <span key={f.label} style={{ display: 'contents' }}>
-              <dt className="small">{f.label}</dt>
-              <dd className={f.effect > 0 ? 't-good' : 't-bad'}>{f.effect > 0 ? 'a favore' : 'contro'}</dd>
-            </span>
-          ))}
-        <dt>Costo</dt>
-        <dd>
-          {euro(tripCost(game, player))} di viaggio
-        </dd>
-      </dl>
-      <p className="muted small">Se rifiuta, dovrai aspettare {AGENT.approach.cooldownWeeks} settimane per riprovare.{draft.promise && ' Le promesse si ricordano: se non le mantieni, perdi la sua fiducia.'}</p>
-      {hasOtherAgent(player) && (
-        <div className={`notice ${otherMandateEnding(game, player) ? '' : 'warn'}`} data-testid="other-agent">
-          {otherMandateEnding(game, player)
-            ? 'Il mandato con il suo procuratore è in scadenza: puoi contattarlo secondo le regole.'
-            : `Il suo mandato è ancora in corso: contattarlo è contro le regole. Rischi punti di penalità e, se firma, paghi ${euro(indemnityFor(player))} di indennizzo.`}
-        </div>
-      )}
-      {obstacle && <div className="notice warn">{obstacle}</div>}
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button onClick={onClose}>Annulla</button>
-        <button className="btn-primary" disabled={!!obstacle} onClick={() => void propose()} data-testid="propose">
-          Incontralo
-        </button>
-      </div>
-    </Modal>
-  );
-}
-
 export function ApproachButton({ player, small }: { player: Player; small?: boolean }) {
   const game = useGame();
   const [open, setOpen] = useState(false);
-  const obstacle = approachObstacle(game, player);
+  const talking = talkOf(game, player.id) !== undefined;
+  const obstacle = talking ? null : approachObstacle(game, player);
   return (
     <>
-      <button className={`btn-primary ${small ? 'btn-sm' : ''}`} disabled={!!obstacle} title={obstacle ?? 'Proponigli di rappresentarlo'} onClick={() => setOpen(true)} data-testid="approach">
-        <UserPlus size={small ? 13 : 16} /> Proponiti
+      <button className={`btn-primary ${small ? 'btn-sm' : ''}`} disabled={!!obstacle} title={obstacle ?? (talking ? 'Continua la trattativa' : 'Proponigli di rappresentarlo')} onClick={() => setOpen(true)} data-testid="approach">
+        <UserPlus size={small ? 13 : 16} /> {talking ? 'Tratta' : 'Proponiti'}
       </button>
       {!small && obstacle && <span className="muted small">{obstacle}</span>}
-      {open && <ApproachModal player={player} onClose={() => setOpen(false)} />}
+      {open && <MandateModal player={player} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
 function RenewMandateModal({ player, mandate, onClose }: { player: Player; mandate: Mandate; onClose: () => void }) {
   const game = useGame();
-  const [draft, setDraft] = useState<MandateTerms>({ commission: mandate.commission || AGENT.commissionDefault, years: 2 });
+  const [draft, setDraft] = useState<MandateTerms>({ commission: mandate.commission || AGENT.commissionDefault, years: 2, care: mandate.care ?? 0 });
   return (
     <Modal title={`Rinnova il mandato con ${fullName(player)}`} onClose={onClose}>
       <TermsForm player={player} terms={draft} onChange={setDraft} />
-      <p className="muted small">Accetta se si fida di te. Una commissione più alta di prima richiede più fiducia.</p>
+      <CareSelect minor={isMinor(game, player)} value={draft.care ?? 0} onChange={(care) => setDraft({ ...draft, care })} />
+      <p className="muted small">Accetta se si fida di te. Una commissione più alta o meno assistenza di prima richiedono più fiducia.</p>
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button onClick={onClose}>Annulla</button>
         <button
           className="btn-primary"
           onClick={async () => {
-            await act((g) => renewMandate(g, player.id, legalTerms(game, player, draft)));
+            await act((g) => renewMandate(g, player.id, { ...legalTerms(game, player, draft), care: draft.care }));
             onClose();
           }}
         >
@@ -232,6 +173,36 @@ export function MandateCard({ mandate }: { mandate: Mandate }) {
         <dd>fine {seasonLabel(mandate.expiresSeason)}</dd>
         <dt>Commissione</dt>
         <dd>{mandate.commission > 0 ? percent(mandate.commission) : 'nessuna (minorenne)'}</dd>
+        {mandate.adultCommission !== undefined && (
+          <>
+            <dt>Dai 18 anni</dt>
+            <dd>resta con te al {percent(mandate.adultCommission)}</dd>
+          </>
+        )}
+        {mandate.sponsorShare !== undefined && (
+          <>
+            <dt>Quota massima sugli sponsor</dt>
+            <dd>{percent(mandate.sponsorShare)}</dd>
+          </>
+        )}
+        {!!mandate.care && (
+          <>
+            <dt>Assistenza</dt>
+            <dd>{euro(MANDATES.care[mandate.care].cost)} a settimana</dd>
+          </>
+        )}
+        {mandate.exit && (
+          <>
+            <dt>Clausola di uscita</dt>
+            <dd>a giugno, se la fiducia è sotto {MANDATES.exit.keepTrust}</dd>
+          </>
+        )}
+        {mandate.nearHome && (
+          <>
+            <dt>Accordo con la famiglia</dt>
+            <dd>nessun club lontano da casa</dd>
+          </>
+        )}
         <dt>Incassi dal contratto attuale</dt>
         <dd>{deal ? `${euro(deal.salary * deal.commission)} a stagione fino al ${seasonLabel(deal.expiresSeason)}` : 'nessuno: non lo hai trattato tu'}</dd>
         <dt>Quota sulla rivendita</dt>

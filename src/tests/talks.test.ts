@@ -297,7 +297,7 @@ describe('people', () => {
     const p = adult(g);
     p.agentId = null;
     const terms = { commission: AGENT.commissionDefault, years: 1 };
-    expect(approachChance(g, p, { ...terms, promise: 'squadra' }).chance).toBeGreaterThan(approachChance(g, p, terms).chance);
+    expect(approachChance(g, p, { ...terms, promises: ['squadra'] }).chance).toBeGreaterThan(approachChance(g, p, terms).chance);
     const m = takeClient(g, p);
     expect(makePromise(g, p.id, 'squadra').ok).toBe(true);
     expect(promiseObstacle(g, p, 'squadra')).not.toBeNull();

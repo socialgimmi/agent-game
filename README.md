@@ -52,11 +52,14 @@ passo si chiude facendo davvero quello che chiede. Si nasconde e si riapre dal p
    `LIMITS`. Le altre azioni hanno regole proprie (pause, un tentativo per giocatore). *Settimana successiva* gioca le partite; *Fino a una novità* avanza finché
    arriva un messaggio, apre il mercato o finisce la stagione.
 3. **Cerca talenti**: i giocatori senza procuratore alla tua portata. Livello e potenziale
-   sono **stime**, tanto più larghe quanto più è bassa la tua abilità di scouting. Proponi un
-   mandato scegliendo commissione (3-10%) e durata (1-3 stagioni); la finestra mostra che
-   cosa gioca a favore e contro.
-   I **minorenni** si possono rappresentare dai 16 anni, con il consenso della famiglia, per
-   una sola stagione e senza commissioni.
+   sono **stime**, tanto più larghe quanto più è bassa la tua abilità di scouting. Dopo
+   un incontro si **tratta il mandato** su più voci: commissione (3-10%), durata (1-3 stagioni),
+   premio alla firma, assistenza personale, quota sugli sponsor, clausola di uscita e promesse.
+   Se non basta, il giocatore può dire a quali condizioni firmerebbe; pazienza e tempo sono
+   limitati. Ciò che conta di più dipende dal suo carattere. I valori sono in `MANDATES`.
+   I **minorenni** si possono rappresentare dai 16 anni, per una sola stagione e senza
+   commissioni: si tratta con la famiglia su contributo per gli studi, tutor e visite, nessun
+   club lontano da casa, promesse e commissione dai 18 anni (così il mandato prosegue).
    Chi dice di no si può ricontattare dalla **finestra di mercato successiva** (mai prima di
    `AGENT.approach.refusalMinWeeks` settimane): un messaggio avvisa quando è di nuovo possibile.
    I filtri coprono nome, ruolo, campionato, età, livello e potenziale stimati, valore,

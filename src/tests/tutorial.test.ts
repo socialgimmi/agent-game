@@ -2,7 +2,8 @@ import { createAgent, DEFAULT_AGENT, renameAgency } from '../engine/agent/agent'
 import { describe, expect, it } from 'vitest';
 import { AGENT, LIMITS, TUTORIAL } from '../engine/config';
 import { searchClubs, pendingOffers, searchObstacle, signOffer } from '../engine/agent/offers';
-import { approachChance, approachPlayer } from '../engine/agent/recruit';
+import { approachPlayer } from '../engine/agent/approach';
+import { approachChance } from '../engine/agent/recruit';
 import { readTutorial, setTutorialHidden, suggestedPlayers, TUTORIAL_STEPS, tutorialStep } from '../engine/agent/tutorial';
 import { advanceWeek } from '../engine/agent/week';
 import { teamPlayers } from '../engine/league/roster';
