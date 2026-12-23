@@ -822,8 +822,51 @@ export interface Mandate {
   /** Absolute weeks of the last interview and of the last search for sponsors. */
   interviewWeek?: number;
   sponsorWeek?: number;
+  /** Largest share of the sponsors' money agreed with him (missing: the usual one). */
+  sponsorShare?: number;
+  /** Personal assistance included in the mandate (index of MANDATES.care). */
+  care?: number;
+  /** He may leave in June if he does not trust the agent. */
+  exit?: boolean;
+  /** Minors: the agent agreed not to move him away from home. */
+  nearHome?: boolean;
+  /** Minors: commission agreed from the season he comes of age: the mandate goes on. */
+  adultCommission?: number;
   /** The agent has been warned that trust is low. */
   warned?: boolean;
+}
+
+/** Everything the agent and a player (or the family of a minor) can agree on. */
+export interface MandateTerms {
+  commission: number;
+  years: number;
+  /** Paid by the agent when he signs: to the player, or for the studies of a minor. */
+  gift?: number;
+  sponsorShare?: number;
+  care?: number;
+  exit?: boolean;
+  /** What the agent promises to get the mandate. */
+  promises?: PromiseKind[];
+  nearHome?: boolean;
+  adultCommission?: number;
+}
+
+/** Negotiation of a mandate, after the first meeting. */
+export interface MandateTalk {
+  playerId: number;
+  week: number;
+  expiresWeek: number;
+  /** Agent he had at the first meeting. */
+  previous: number | null;
+  /** Hidden: how convincing a proposal must be (0-1). */
+  threshold: number;
+  /** Hidden: refusals left before he walks away. */
+  patience: number;
+  /** Best chance among the proposals already refused. */
+  floor: number;
+  /** Terms he said he would sign. */
+  counter?: MandateTerms;
+  log: { who: 'agent' | 'player'; text: string }[];
 }
 
 /** A contract negotiated by the agent: pays a commission every season while it lasts. */
@@ -917,7 +960,7 @@ export interface Personality {
   homeZone?: 'N' | 'C' | 'S';
 }
 
-export type PromiseKind = 'squadra' | 'minutaggio' | 'categoria' | 'stipendio';
+export type PromiseKind = 'squadra' | 'minutaggio' | 'categoria' | 'stipendio' | 'professionista';
 
 /** Something the agent told a client he would do. */
 export interface ClientPromise {
@@ -1138,6 +1181,8 @@ export interface AgentState {
   /** What the directors remember, by club (only clubs that dealt with the agent). */
   relations: Record<number, ClubRelation>;
   coachRelations: Record<number, CoachRelation>;
+  /** Mandates being negotiated. */
+  talks: MandateTalk[];
   /** Absolute week from which each person can be called again ("ds:12:cortesia"). */
   contacts: Record<string, number>;
   /** Clients a coach agreed to play more, until an absolute week (they have `favoured` set). */

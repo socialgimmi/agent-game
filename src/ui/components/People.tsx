@@ -11,13 +11,14 @@ import { act } from './act';
 import { ContactButton, RelationChip, RelationNotes } from './Contacts';
 import { Card, Modal } from './Page';
 
-const PRIORITY: Record<Priority, string> = { soldi: 'guadagnare bene', minutaggio: 'giocare sempre', citta: 'vivere vicino a casa', gloria: 'vincere in un grande club' };
-const WISH: Record<FamilyWish, string> = { casa: 'averlo vicino a casa', soldi: 'uno stipendio migliore', gioco: 'vederlo in campo' };
+export const PRIORITY: Record<Priority, string> = { soldi: 'guadagnare bene', minutaggio: 'giocare sempre', citta: 'vivere vicino a casa', gloria: 'vincere in un grande club' };
+export const WISH: Record<FamilyWish, string> = { casa: 'averlo vicino a casa', soldi: 'uno stipendio migliore', gioco: 'vederlo in campo' };
 const ZONE = { N: 'il Nord', C: 'il Centro', S: 'il Sud' };
 export const PROMISE_LABEL: Record<PromiseKind, string> = {
   squadra: 'Una nuova squadra',
   minutaggio: 'Più minuti in campo',
   categoria: 'Una categoria superiore',
+  professionista: 'Un posto in prima squadra',
   stipendio: `Uno stipendio più alto (almeno +${Math.round((PEOPLE.promises.raise - 1) * 100)}%)`,
 };
 export const PROMISES = Object.keys(PROMISE_LABEL) as PromiseKind[];

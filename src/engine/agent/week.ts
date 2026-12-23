@@ -1,6 +1,6 @@
 /** What happens to the agency every week and at the turn of the season. MUTATES the state. */
 
-import { AGENT, CALENDAR, PEOPLE, TALKS } from '../config';
+import { AGENT, CALENDAR, MANDATES, PEOPLE, TALKS } from '../config';
 import { nextDay, playDay } from '../league/round';
 import { isWindowOpen } from '../market/window';
 import { Rng } from '../rng';
@@ -13,7 +13,8 @@ import { changeDirectors, fadeRelations } from './directors';
 import { clubWantsToKeep, gatherLoans, gatherOffers, makeOffer, pendingOffers, renewalKind, silenceReason } from './offers';
 import { checkGoals, setSeasonGoals } from './goals';
 import { changeMorale, peopleWeek } from './people';
-import { endMandate, refusalsWeek } from './recruit';
+import { talksWeek } from './approach';
+import { endMandate, formatShare, isMinor, refusalsWeek } from './recruit';
 import { forgivePoints } from './federation';
 import { mediaWeek } from './media';
 import { moveToRival, rivalsNewSeason, rivalsWeek } from './rivals';
@@ -109,6 +110,7 @@ export function agentWeek(state: GameState): void {
 
   // 5. Housekeeping.
   a.offers = a.offers.filter((o) => o.status === 'pending' || now - o.week <= CALENDAR.weeksPerYear);
+  talksWeek(state);
   refusalsWeek(state);
   if (a.goals.length === 0) setSeasonGoals(state);
   checkGoals(state);
@@ -148,6 +150,33 @@ function appearanceBonuses(state: GameState, season: number): void {
   }
 }
 
+/** Minors who are now adults: the commission agreed with the family starts, and the mandate goes on. */
+function comingOfAge(state: GameState): void {
+  const season = state.meta.season;
+  for (const m of state.agent.mandates) {
+    const p = state.players[m.playerId];
+    if (!p || p.retired || isMinor(state, p)) continue;
+    delete m.nearHome;
+    if (m.adultCommission === undefined) continue;
+    const agreed = m.adultCommission;
+    delete m.adultCommission;
+    if (m.trust < MANDATES.adult.keepTrust && m.expiresSeason < season) continue;
+    m.commission = agreed;
+    m.expiresSeason = Math.max(m.expiresSeason, season);
+    sendMessage(state, { kind: 'mandate', title: `${fullName(p)} è maggiorenne`, text: `Come d’accordo con la famiglia, resta con te con una commissione del ${formatShare(agreed)} fino a giugno ${m.expiresSeason + 1}.`, playerId: p.id });
+  }
+}
+
+/** Clients with a way out who do not trust the agent enough leave before the end of the mandate. */
+function exitClauses(state: GameState): void {
+  for (const m of state.agent.mandates.filter((x) => x.exit && x.expiresSeason >= state.meta.season && x.trust < MANDATES.exit.keepTrust)) {
+    const p = state.players[m.playerId];
+    if (!p || p.retired) continue;
+    sendMessage(state, { kind: 'mandate', title: `${fullName(p)} usa la clausola di uscita`, text: 'Non si fidava abbastanza di te e ha chiuso il mandato in anticipo.', playerId: p.id });
+    endMandate(state, p.id);
+  }
+}
+
 /**
  * First week of a new season: yearly commissions of the contracts still
  * running, expired mandates, old accounts dropped.
@@ -163,6 +192,8 @@ export function agentNewSeason(state: GameState): void {
     if (!p || p.retired || d.expiresSeason < season) return false;
     return (p.loan ? p.loan.fromTeamId : p.teamId) === d.clubId;
   });
+  comingOfAge(state);
+  exitClauses(state);
   // Mandates end before the new instalments are due.
   for (const m of a.mandates.filter((x) => x.expiresSeason < season)) {
     const p = state.players[m.playerId];

@@ -71,6 +71,11 @@ function toVersion8(g: GameState): void {
   Object.assign(g.agent, { coachRelations: {}, contacts: {}, favours: [] });
 }
 
+/** Version 9: negotiation of the mandates. */
+function toVersion9(g: GameState): void {
+  g.agent.talks = [];
+}
+
 /** Brings a save up to the current format. */
 export function migrate(raw: GameState): GameState {
   if (!isAgentSave(raw)) {
@@ -83,6 +88,7 @@ export function migrate(raw: GameState): GameState {
   if (raw.meta.version < 6) toVersion6(raw);
   if (raw.meta.version < 7) toVersion7(raw);
   if (raw.meta.version < 8) toVersion8(raw);
+  if (raw.meta.version < 9) toVersion9(raw);
   raw.meta.version = SAVE_VERSION;
   return raw;
 }

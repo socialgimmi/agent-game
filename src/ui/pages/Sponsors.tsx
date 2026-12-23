@@ -14,9 +14,10 @@ import { euro, percent, seasonLabel } from '../format';
 
 function OfferCard({ offer }: { offer: SponsorOffer }) {
   const game = useGame();
-  const [share, setShare] = useState(SPONSORS.share);
+  const agreed = mandateOf(game, offer.playerId)?.sponsorShare ?? SPONSORS.share;
+  const [share, setShare] = useState(agreed);
   const left = offer.expiresWeek - absoluteWeek(game);
-  const penalty = Math.max(0, share - SPONSORS.share) * 100 * -SPONSORS.trustPerPoint;
+  const penalty = Math.max(0, share - agreed) * 100 * -SPONSORS.trustPerPoint;
   return (
     <Card title={offer.brand}>
       <div className="stack" style={{ gap: 10 }} data-testid="sponsor-offer">
@@ -36,7 +37,7 @@ function OfferCard({ offer }: { offer: SponsorOffer }) {
               </option>
             ))}
           </select>
-          {penalty > 0 && <span className="tiny muted">Sopra il {percent(SPONSORS.share)} il giocatore si fida un po’ meno di te.</span>}
+          {penalty > 0 && <span className="tiny muted">Sopra il {percent(agreed)} il giocatore si fida un po’ meno di te.</span>}
         </label>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="btn-primary" onClick={() => void act((g) => signSponsor(g, offer.id, share))} data-testid="sponsor-sign">

@@ -11,6 +11,7 @@ import { act } from '../components/act';
 import { Crest } from '../components/Crest';
 import { PlayerCell, PlayerLink, TeamLink } from '../components/Links';
 import { Card, Modal, PageHead } from '../components/Page';
+import { ApproachButton } from '../components/AgentActions';
 import { DirectorLine } from '../components/People';
 import { euro, money, percent } from '../format';
 import { LeagueBadge } from '../leagues';
@@ -249,6 +250,7 @@ function OfferCard({ offer }: { offer: ContractOffer }) {
 export function OffersPage() {
   const game = useGame();
   const open = pendingOffers(game);
+  const talks = game.agent.talks.filter((t) => game.players[t.playerId]);
   const contested = [...new Set(open.map((o) => o.playerId))].filter((id) => open.filter((o) => o.playerId === id && o.kind !== 'loan').length > 1);
   const closed = game.agent.offers.filter((o) => o.status !== 'pending' && game.players[o.playerId]).slice(-30).reverse();
   return (
@@ -268,6 +270,22 @@ export function OffersPage() {
           </div>
         );
       })}
+      {talks.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+        <Card title="Mandati da trattare">
+          <div className="stack" style={{ gap: 10 }} data-testid="mandate-talks">
+            {talks.map((t) => (
+              <span key={t.playerId} className="row" style={{ flexWrap: 'wrap' }}>
+                <PlayerCell game={game} player={game.players[t.playerId]} sub={<span>{t.counter ? 'ha detto a quali condizioni firmerebbe' : 'aspetta la tua proposta'}</span>} />
+                <span className="spacer" />
+                <span className="muted small">{t.expiresWeek - absoluteWeek(game) <= 1 ? 'ultima settimana' : `ancora ${t.expiresWeek - absoluteWeek(game)} settimane`}</span>
+                <ApproachButton player={game.players[t.playerId]} small />
+              </span>
+            ))}
+          </div>
+        </Card>
+        </div>
+      )}
       {open.length === 0 ? (
         <div className="card empty">
           Nessuna offerta sul tavolo. Dalla pagina <a href={href('/assistiti')}>I miei assistiti</a> puoi proporre un giocatore ai club o chiedere un nuovo contratto alla sua squadra.

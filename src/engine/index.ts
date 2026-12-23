@@ -33,6 +33,7 @@ export * from './agent/agent';
 export * from './agent/time';
 export * from './agent/estimate';
 export * from './agent/recruit';
+export * from './agent/approach';
 export * from './agent/offers';
 export * from './agent/week';
 export * from './agent/directors';

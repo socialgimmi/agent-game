@@ -1,6 +1,6 @@
 /** The agency as a business: courses, licence, office, staff, taxes, loans, bankruptcy. MUTATES the state. */
 
-import { AGENT, CALENDAR, EXAM, LICENCES, MONEY, OFFICES, SKILLS, STAFF } from '../config';
+import { AGENT, CALENDAR, EXAM, LICENCES, MANDATES, MONEY, OFFICES, SKILLS, STAFF } from '../config';
 import { generateName, REGION_BY_ID } from '../generator/regions';
 import { Rng } from '../rng';
 import type { AgentSkillKey, AgentState, GameState, StaffMember, StaffRole } from '../types';
@@ -168,7 +168,7 @@ function assistance(a: AgentState): number {
 
 /** Regular costs of a week. */
 export function weeklyCosts(a: AgentState): { living: number; support: number; office: number; staff: number; loan: number; total: number } {
-  const c = { living: AGENT.livingPerWeek, support: assistance(a), office: OFFICES[a.office].rent as number, staff: a.staff.reduce((n, s) => n + s.salary, 0), loan: a.loan ? Math.min(a.loan.left, a.loan.weekly) : 0 };
+  const c = { living: AGENT.livingPerWeek, support: assistance(a) + a.mandates.reduce((n, m) => n + MANDATES.care[m.care ?? 0].cost, 0), office: OFFICES[a.office].rent as number, staff: a.staff.reduce((n, s) => n + s.salary, 0), loan: a.loan ? Math.min(a.loan.left, a.loan.weekly) : 0 };
   return { ...c, total: c.living + c.support + c.office + c.staff + c.loan };
 }
 

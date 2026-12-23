@@ -7,7 +7,7 @@
  * `npm test`: the statistical test checks that results stay realistic.
  */
 
-import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, ContactAction, FormationId, InterviewTone, MilestoneId, Position, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, SquadRole, StaffRole } from './types';
+import type { AgentBackground, AgentSkillKey, AttributeKey, CoachStyle, ContactAction, FamilyWish, FormationId, InterviewTone, MilestoneId, Position, Priority, PromiseKind, RivalStyle, Role, SeasonGoalKind, SocialStyle, SponsorKind, SquadRole, StaffRole } from './types';
 
 // ---------------------------------------------------------------------------
 // League and world generation
@@ -1023,7 +1023,7 @@ export const AGENT = {
   minorMaxYears: 1,
   /** Chance that a player accepts the agent: base plus effects (per unit of each factor). */
   approach: {
-    base: 0.5,
+    base: 0.42,
     perCharisma: 0.005,
     /** Agent's reputation above or below what a player of that level expects. */
     perReputation: 0.012,
@@ -1035,7 +1035,7 @@ export const AGENT = {
     /** Player without a club: he needs help. */
     free: 0.12,
     /** Minors: the family has to agree too (legal competence reassures it). */
-    family: -0.2,
+    family: -0.25,
     perLegalFamily: 0.004,
     min: 0.03,
     max: 0.95,
@@ -1208,6 +1208,59 @@ export const DIRECTORS = {
   notesKept: 6,
 };
 
+/** Negotiation of the mandates: effects are added to the chance of AGENT.approach. */
+export const MANDATES = {
+  talk: {
+    /** Weeks to reach an agreement, refusals the player accepts. */
+    weeks: 2,
+    patience: [2, 4] as [number, number],
+    /** A proposal this far from what he wants costs double patience. */
+    farGap: 0.35,
+    /** Most changes he asks for in one go. */
+    maxRequests: 3,
+    /** Further than this from what he wants, he does not even say what he would sign. */
+    counterGap: 0.25,
+  },
+  /** Money at the signing: most useful amount (fixed part, share of his salary) and its effect. */
+  gift: { base: 500, salary: 0.08, effect: 0.12 },
+  /** Largest share of the sponsors' money: choices, effect of each point above or below the usual one. */
+  sponsorShares: [0.1, 0.15, 0.2, 0.25],
+  perSponsorPoint: -0.008,
+  /** Personal assistance: weekly cost, effect on the chance, weekly trust and morale; families value it more. */
+  care: [
+    { cost: 0, effect: 0, trust: 0, morale: 0 },
+    { cost: 15, effect: 0.05, trust: 0.12, morale: 0.15 },
+    { cost: 40, effect: 0.1, trust: 0.25, morale: 0.3 },
+  ],
+  careFamily: 1.4,
+  /** Trust lost when a renewal cuts one step of it. */
+  careCutTrust: -6,
+  /** Way out: effect, trust needed in June to keep him. */
+  exit: { effect: 0.07, keepTrust: 45 },
+  /** Promises after the first count less; those that match what he cares about count more. */
+  secondPromise: 0.5,
+  matching: 1.5,
+  nearHome: { effect: 0.08, brokenTrust: -30, brokenMorale: -15 },
+  /** Commission agreed for when a minor comes of age: fixed effect, effect per point above the minimum, trust needed then. */
+  adult: { effect: -0.02, perPoint: -0.025, max: 0.08, keepTrust: 35 },
+  promiseOf: { minutes: ['minutaggio', 'squadra'], glory: ['categoria', 'squadra'], young: ['professionista', 'minutaggio', 'squadra'] } as Record<'minutes' | 'glory' | 'young', PromiseKind[]>,
+  /** What each character asks for, in order. */
+  wants: {
+    player: {
+      soldi: ['gift', 'commission', 'sponsor', 'commission', 'commission', 'exit', 'years'],
+      minutaggio: ['minutes', 'commission', 'care', 'exit', 'gift', 'years', 'commission'],
+      citta: ['care', 'years', 'commission', 'care', 'gift', 'commission', 'exit'],
+      gloria: ['glory', 'exit', 'sponsor', 'commission', 'years', 'gift', 'commission'],
+    } as Record<Priority, MandateWant[]>,
+    family: {
+      casa: ['nearHome', 'care', 'adult', 'care', 'gift', 'young'],
+      soldi: ['gift', 'adult', 'care', 'nearHome', 'care', 'young'],
+      gioco: ['young', 'care', 'gift', 'adult', 'nearHome', 'care'],
+    } as Record<FamilyWish, MandateWant[]>,
+  },
+};
+type MandateWant = 'gift' | 'commission' | 'care' | 'exit' | 'years' | 'sponsor' | 'nearHome' | 'adult' | 'minutes' | 'glory' | 'young';
+
 /** Calls and lunches with directors and coaches, and the favours they can do. */
 export const CONTACTS = {
   /** Cost of a lunch or of a meeting to clear things up (abroad: multiplied). */
@@ -1275,7 +1328,7 @@ export const PEOPLE = {
     morale: 6,
     max: 2,
     /** Weeks to keep each promise (a player without a club: `free`). */
-    weeks: { squadra: 30, minutaggio: 26, categoria: 60, stipendio: 60 },
+    weeks: { squadra: 30, minutaggio: 26, categoria: 60, stipendio: 60, professionista: 60 },
     free: 10,
     startsShare: 0.5,
     minMatches: 8,

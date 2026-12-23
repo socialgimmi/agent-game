@@ -155,7 +155,7 @@ export function signSponsor(state: GameState, offerId: number, share: number): O
   a.sponsors.push({ id: o.id, playerId: o.playerId, brand: o.brand, kind: o.kind, yearly: o.yearly, share, expiresSeason: state.meta.season + o.years - 1 });
   a.sponsored++;
   practise(state, 'marketing', SKILLS.practice.sponsor);
-  changeTrust(m, S.signedTrust + Math.max(0, share - S.share) * 100 * S.trustPerPoint);
+  changeTrust(m, S.signedTrust + Math.max(0, share - (m.sponsorShare ?? S.share)) * 100 * S.trustPerPoint);
   changeMorale(m, S.signedMorale);
   book(state, 'sponsor', o.yearly * share, `Quota sullo sponsor ${o.brand} di ${fullName(p)}`, p.id);
   return { ok: true, message: `${fullName(p)} firma con ${o.brand}: incassi ${euro(o.yearly * share)}.` };

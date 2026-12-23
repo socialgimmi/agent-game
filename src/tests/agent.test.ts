@@ -4,7 +4,8 @@ import { actionsLeft, agentLevel, book, clientCapacity, clientsOf, createAgent, 
 import { estimateAttribute, estimatePlayer } from '../engine/agent/estimate';
 import { clientOpinion, contractEnd, interestedClubs, makeOffer, offerIncome, refuseOffer, renewalObstacle, searchClubs, searchObstacle, signOffer } from '../engine/agent/offers';
 import { packageCost, requestTerms, termsOf } from '../engine/agent/talks';
-import { approachChance, approachObstacle, approachPlayer, assignOtherAgents, dropClient, isMinor, legalTerms, renewMandate, tripCost } from '../engine/agent/recruit';
+import { approachPlayer } from '../engine/agent/approach';
+import { approachChance, approachObstacle, assignOtherAgents, dropClient, isMinor, legalTerms, renewMandate, tripCost } from '../engine/agent/recruit';
 import { agentNewSeason, agentWeek } from '../engine/agent/week';
 import { squadOf, youthOf } from '../engine/league/game';
 import { ageOf, playerOvr } from '../engine/ratings';

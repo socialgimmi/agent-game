@@ -3,7 +3,7 @@
  * they offer, how they answer to requests, and the signing. MUTATES the state.
  */
 
-import { AGENT, CONTACTS, FEDERATION, CONTRACTS, DIRECTORS, GENERATION, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
+import { AGENT, CONTACTS, FEDERATION, CONTRACTS, DIRECTORS, GENERATION, MANDATES, PEOPLE, SKILLS, TALKS, TRANSFERS } from '../config';
 import { clubPayroll } from '../finance/finance';
 import { playerEcon, valueFactor, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
@@ -544,11 +544,17 @@ export function signOffer(state: GameState, offerId: number, declared = false): 
   book(state, 'transferFee', income.fee, `Quota sul trasferimento di ${fullName(p)} a ${team.name}`, p.id);
   book(state, 'agentFee', income.agentFee, `Compenso da ${team.name} per ${fullName(p)}`, p.id);
   let extra = '';
+  if (m.nearHome && !own && isMinor(state, p) && !isHomeClub(state, p, team.id)) {
+    delete m.nearHome;
+    changeTrust(m, MANDATES.nearHome.brokenTrust);
+    changeMorale(m, MANDATES.nearHome.brokenMorale);
+    extra += ' La famiglia è furiosa: avevi promesso di non portarlo lontano da casa.';
+  }
   const greedy = o.kind === 'loan' ? 0 : (income.agentFee / o.salary - TALKS.feeSuspicionFrom) * 100;
   if (double && declared) changeTrust(m, FEDERATION.conflict.declaredTrust);
   else if (greedy > 0 && Rng.fromSeed(`${state.meta.seed}:compenso:${o.id}`).chance(Math.min(0.9, greedy * TALKS.feeSuspicionPerPoint))) {
     changeTrust(m, TALKS.feeSuspicionTrust);
-    extra = ` Ma ha saputo quanto ti ha pagato il club, e non gli è piaciuto.`;
+    extra += ` Ma ha saputo quanto ti ha pagato il club, e non gli è piaciuto.`;
   }
   if (double && !declared) {
     const C = FEDERATION.conflict;

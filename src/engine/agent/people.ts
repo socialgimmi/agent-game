@@ -1,6 +1,6 @@
 /** Clients as people: character, morale, promises, and the situations that need a decision. MUTATES the state. */
 
-import { AGENT, DIRECTORS, MEDIA, PEOPLE, SKILLS, STAFF } from '../config';
+import { AGENT, DIRECTORS, MANDATES, MEDIA, PEOPLE, SKILLS, STAFF } from '../config';
 import { LEAGUE_BY_ID } from '../leagues/leagues';
 import { ageOf } from '../ratings';
 import { Rng } from '../rng';
@@ -65,6 +65,7 @@ export function promiseObstacle(state: GameState, p: Player, kind: PromiseKind):
   const m = mandateOf(state, p.id);
   if (m?.promises.some((x) => x.kind === kind)) return 'Glielo hai già promesso.';
   if (m && m.promises.length >= PEOPLE.promises.max) return 'Prima mantieni le promesse già fatte.';
+  if (kind === 'professionista' && p.squad !== 'youth') return 'Gioca già in prima squadra.';
   if (p.teamId === null && kind !== 'squadra') return 'È senza squadra: ora vuole solo un club.';
   if ((kind === 'squadra' || kind === 'categoria') && justMoved(state, p)) return 'È appena arrivato in questa squadra.';
   if (kind === 'categoria' && levelOfClub(state, p.teamId) === 1) return 'Gioca già nella massima serie.';
@@ -99,6 +100,7 @@ export function promiseState(state: GameState, p: Player, x: ClientPromise): Pro
   let kept: boolean;
   if (x.kind === 'squadra') kept = p.teamId !== null && p.teamId !== x.teamId;
   else if (x.kind === 'categoria') kept = p.teamId !== null && p.squad === 'senior' && levelOfClub(state, p.teamId) < x.level;
+  else if (x.kind === 'professionista') kept = p.teamId !== null && p.squad === 'senior';
   else if (x.kind === 'stipendio') kept = p.teamId !== null && p.contract.salary >= x.salary * P.raise;
   else {
     // Playing time is judged at the end, on enough matches (few matches: nobody can complain).
@@ -108,7 +110,7 @@ export function promiseState(state: GameState, p: Player, x: ClientPromise): Pro
   return kept ? 'kept' : late ? 'broken' : 'open';
 }
 
-const PROMISE_TEXT: Record<PromiseKind, string> = { squadra: 'una nuova squadra', minutaggio: 'più minuti in campo', categoria: 'una categoria superiore', stipendio: 'uno stipendio più alto' };
+const PROMISE_TEXT: Record<PromiseKind, string> = { squadra: 'una nuova squadra', minutaggio: 'più minuti in campo', categoria: 'una categoria superiore', stipendio: 'uno stipendio più alto', professionista: 'un posto in prima squadra' };
 
 function checkPromises(state: GameState, p: Player, m: Mandate): void {
   const P = PEOPLE.promises;
@@ -415,7 +417,9 @@ export function peopleWeek(state: GameState, rng: Rng): void {
       }
     }
     if (p.teamId !== null && p.squad === 'senior' && p.contract.salary < fairSalary(state, p, p.teamId) * M.underpaidBelow) changeMorale(m, M.underpaid * (who.priority === 'soldi' ? 2 : 1));
-    changeMorale(m, (M.rest - m.morale) * M.drift);
+    const care = MANDATES.care[m.care ?? 0];
+    changeTrust(m, care.trust);
+    changeMorale(m, care.morale + (M.rest - m.morale) * M.drift);
     if (m.morale >= M.happyFrom) changeTrust(m, M.happyTrust);
     else if (m.morale < M.unhappyBelow) changeTrust(m, M.unhappyTrust);
     checkPromises(state, p, m);

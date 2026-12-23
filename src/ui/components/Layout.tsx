@@ -71,6 +71,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { season, week } = game.meta;
   const window = windowStatus(game);
   const offers = pendingOffers(game).length;
+  const talks = agent.talks.length;
   const unread = agent.messages.filter((m) => !m.read).length;
 
   const groups: { title: string; items: NavItem[] }[] = [
@@ -82,7 +83,7 @@ export function Layout({ children }: { children: ReactNode }) {
         { path: 'assistiti', label: 'I miei assistiti', icon: <Users size={18} /> },
         { path: 'talenti', label: 'Cerca talenti', icon: <Search size={18} /> },
         { path: 'scouting', label: 'Scouting', icon: <Eye size={18} /> },
-        { path: 'trattative', label: 'Trattative', icon: <Handshake size={18} />, count: offers },
+        { path: 'trattative', label: 'Trattative', icon: <Handshake size={18} />, count: offers + talks },
         { path: 'sponsor', label: 'Sponsor e immagine', icon: <Sparkles size={18} />, count: agent.sponsorOffers.length },
         { path: 'rapporti', label: 'Rapporti', icon: <Phone size={18} /> },
         { path: 'rivali', label: 'Procuratori', icon: <Swords size={18} /> },

@@ -5,7 +5,8 @@ import { appeal, forgivePoints, isDoubleMandate, sanction, suspensionLeft } from
 import { giveInterview, mediaWeek, naturalFame, setSocial } from '../engine/agent/media';
 import { searchObstacle, signOffer } from '../engine/agent/offers';
 import { eventInfo, openEvent, peopleWeek, resolveEvent } from '../engine/agent/people';
-import { approachChance, approachObstacle, approachPlayer, assignOtherAgents, isMinor, isWithinReach, playerCountry } from '../engine/agent/recruit';
+import { approachPlayer } from '../engine/agent/approach';
+import { approachChance, approachObstacle, assignOtherAgents, isMinor, isWithinReach, playerCountry } from '../engine/agent/recruit';
 import { closeRivals, hasOtherAgent, hasPact, indemnityFor, leaveChance, otherMandateEnding, pactObstacle, proposePact, rivalById, rivalClients, rivalsNewSeason, rivalsWeek } from '../engine/agent/rivals';
 import { raiseSponsor, searchSponsors, signSponsor, sponsorObstacle, sponsorsNewSeason, sponsorsWeek, sponsorValue } from '../engine/agent/sponsors';
 import { absoluteWeek } from '../engine/agent/time';

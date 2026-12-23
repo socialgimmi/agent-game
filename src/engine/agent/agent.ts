@@ -92,6 +92,7 @@ export function createAgent(opts: NewAgentOptions, season: number): AgentState {
     directorChanges: {},
     sellOns: [],
     coachRelations: {},
+    talks: [],
     contacts: {},
     favours: [],
     refusals: {},
